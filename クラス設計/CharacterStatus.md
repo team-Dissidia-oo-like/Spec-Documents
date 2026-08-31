@@ -1,0 +1,38 @@
+---
+tags: [Battle, Model]
+defined_file: Assets/Project/Scripts/Battle/Models/System/Timeline/Member/CharacterStatus.cs
+---
+
+# CharacterStatus
+
+## 概要
+- 戦闘中の1キャラクター(プレイヤー・エネミー問わず)の状態を保持するModelクラス(`CharacterStatus.cs:7-65`)。CTBターン進行(`NextTurnCount`/`Speed`)だけでなく、HP管理・耐性・使用可能アビリティなど、戦闘システム全体で共有される可変状態を集約している。
+- [BattleMemberManager](BattleMemberManager.md).`BuildCharacters`が[BattleSetupData](BattleSetupData.md)のマスターデータから1体ずつ構築し、以降は同一インスタンスが[TurnManager](TurnManager.md)・[TurnOrderCalculator](TurnOrderCalculator.md)・[BattleLoop](BattleLoop.md)・[AbilityExecutor](AbilityExecutor.md)など戦闘中の各Model層で共有される。
+
+## フィールド/プロパティ
+- `Id : string` / `Name : string` / `Icon : Sprite` / `Team : CharacterTeam` — コンストラクタで設定される不変の識別情報。
+- `PartyIndex : int` — Edit画面での配置スロット(0始まり)。ターン順ノードのアイコン出し分けなど、陣営内での並び順を要する表示に使う([BattleMemberManager](BattleMemberManager.md)が`XxxDataPositionPair._position`から設定)。
+- `NextTurnCount : float` — CTBゲージ値。[TurnOrderCalculator](TurnOrderCalculator.md)が読み書きする。
+- `Speed : float` / `Attack : float` / `Defense : float` — 戦闘計算に使う基礎ステータス(いずれも可変)。
+- `MaxHp : int` — コンストラクタでのみ設定される最大HP。
+- `_currentHp : ReactiveProperty<int>` / `CurrentHp : ReadOnlyReactiveProperty<int>` — 現在HP。View側がHPバー表示のために購読する読み取り専用プロパティ(`CharacterStatus.cs:35-38`)。
+- `IsAlive : bool` — `CurrentHp.CurrentValue > 0`。
+- `AttributeResistance : List<AttributeTypeResistanceEntry>` / `AttackTypeResistance : List<AttackTypeResistanceEntry>` — 属性/攻撃タイプ耐性。未設定(空リスト)なら耐性0%として扱う設計(`CharacterStatus.cs:53`のコメント)。
+- `Abilities : List<AbilityDataAsset>` — 使用可能アビリティ一覧。未設定(空リスト)なら使用可能アビリティ無しとして扱う。現状敵側はここに何も入らない(`CharacterStatus.cs:57`のコメント)、[BattleLoop](BattleLoop.md).`ExecuteEnemyTurnAsync`はこの前提のもと空チェックを行っている。
+
+## メソッド
+### ApplyDamage(amount)
+- ダメージ量(正の値)を受け取り、`_currentHp`を`Math.Max(0, current - amount)`で0未満にならないようクランプして反映する(`CharacterStatus.cs:42-45`)。[AbilityExecutor](AbilityExecutor.md)などダメージ計算側からの呼び出しを想定。
+
+### SetCurrentHp(value)
+- HPを直接値で設定する。テストでの初期状態セットアップ用(`CharacterStatus.cs:47-51`のコメント)。`Math.Clamp(value, 0, MaxHp)`で範囲を保証する。
+
+### GetAttributeResistance(type) / GetAttackTypeResistance(type)
+- それぞれ`AttributeResistance`/`AttackTypeResistance`から該当`Type`のエントリを`FirstOrDefault`で探し、`Value`を返す(見つからなければデフォルト値=0)。
+
+## 協働クラス
+- [BattleMemberManager](BattleMemberManager.md): 構築元。
+- [TurnOrderCalculator](TurnOrderCalculator.md): `NextTurnCount`/`Speed`を読み書きするゲージ計算側。
+- [BattleLoop](BattleLoop.md): `Team`/`IsAlive`による勝敗判定、`Abilities`による敵AI行動決定に利用。
+- [AbilityDataAsset](AbilityDataAsset.md): `Abilities`の要素型。
+- [Turn_ParentView](Turn_ParentView.md): `TurnNode.Actor`経由でこのクラスの情報(アイコン等)を表示。
