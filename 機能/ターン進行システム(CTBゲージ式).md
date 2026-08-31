@@ -1,0 +1,167 @@
+# ターン進行システム(CTBゲージ式)
+
+## 概要
+CTB(Conditional Turn-Based)ゲージ式のターン進行システム。各キャラクターがSpeedに応じてゲージを貯め、閾値(100)に到達した順に行動する。チケット[No.89](https://app.notion.com/p/3c05414bc8b781c190dff1af0d6e6f0a)で実装。行動順の計算そのものと「誰が今行動するか」の確定のみを担い、アビリティ選択・実行といった実際の行動処理は呼び出し元([BattleLoop](../クラス設計/BattleLoop.md))の責務として明確に分離されている。
+
+```mermaid
+sequenceDiagram
+    participant BLoop as BattleLoop
+    participant TM as TurnManager
+    participant Calc as TurnOrderCalculator
+    participant SEM as StatusEffectManager
+    participant TVM as Turn_ViewModel
+    participant TPV as Turn_ParentView
+
+    BLoop->>TM: AdvanceTurn()
+    TM->>Calc: Advance(characters)
+    Calc-->>TM: TurnNode(行動キャラ確定)
+    TM-->>BLoop: 行動キャラ(CharacterStatus)
+    BLoop->>BLoop: アビリティ選択/実行(プレイヤーorAI)
+    BLoop->>TM: EndTurn(actor)
+    TM->>SEM: TurnEnded イベント発火
+    SEM->>SEM: 対象の持続ターン-1、期限切れならOnRemoved
+    TM->>TM: RefreshUpcomingTurns() (Simulateで先読み更新)
+    TM-->>TVM: UpcomingTurns 更新通知
+    TVM-->>TPV: 表示更新
+    TPV->>TM: NotifyTurnDisplayReady(false)
+    TPV->>TPV: 消化/シフト演出(DOTween、直列化)
+    TPV->>TM: NotifyTurnDisplayReady(true)
+    BLoop->>TM: WaitForTurnDisplayReadyAsync()で待機してから次手番へ
+```
+
+## クラス図
+```mermaid
+classDiagram
+    class TurnOrderCalculator {
+        +Simulate(characters, turnCount) List~TurnNode~
+        +Advance(characters) TurnNode
+        +Delay(target, characters)
+    }
+    class TurnNode {
+        +CharacterStatus Actor
+        +int TurnOrder
+    }
+    class TurnManager {
+        +ReadOnlyReactiveProperty~List~TurnNode~~ UpcomingTurns
+        +event TurnEnded
+        +bool IsTurnDisplayReady
+        +AdvanceTurn() CharacterStatus
+        +EndTurn(actor)
+        +NotifyTurnDisplayReady(bool)
+    }
+    class CharacterStatus {
+        +float NextTurnCount
+        +float Speed
+    }
+    class BattleMemberManager
+    class StatusEffectManager
+    class Turn_ViewModel
+    class Turn_ParentView
+    class BattleLoop
+    class BuffDispelAndDelayAbilityDataAsset
+
+    TurnManager --> BattleMemberManager : キャラ一覧を取得
+    TurnManager --> TurnOrderCalculator : 行動順計算を委譲
+    TurnOrderCalculator --> CharacterStatus : ゲージ(NextTurnCount)を参照/更新
+    TurnOrderCalculator --> TurnNode : 生成
+    StatusEffectManager ..> TurnManager : TurnEndedを購読(一方向)
+    Turn_ViewModel --> TurnManager : UpcomingTurnsを購読
+    Turn_ParentView --> Turn_ViewModel : 表示更新
+    Turn_ParentView --> TurnManager : IsTurnDisplayReadyを更新
+    BattleLoop --> TurnManager : AdvanceTurn/EndTurnを直接呼び出す
+    BuffDispelAndDelayAbilityDataAsset --> TurnOrderCalculator : Delay()を呼ぶ
+```
+
+## 主要クラス
+- [`TurnOrderCalculator`](../クラス設計/TurnOrderCalculator.md)(`Assets/Project/Scripts/Battle/Models/System/Timeline/Turn/TurnOrderCalculator.cs`): 行動順計算のロジック本体。
+- [`TurnNode`](../クラス設計/TurnNode.md): 1件分の行動順を表す値オブジェクト(`Actor`, `TurnOrder`)。
+- [`TurnManager`](../クラス設計/TurnManager.md): [BattleMemberManager](../クラス設計/BattleMemberManager.md)と`TurnOrderCalculator`を束ね、先読みリスト`UpcomingTurns`を`ReadOnlyReactiveProperty`として公開。`TurnEnded`イベントで手番終了を他機能(バフ・デバフなど)に通知する。
+- [`CharacterStatus`](../クラス設計/CharacterStatus.md): `NextTurnCount`(ゲージ値)、`Speed`、`Attack`、`Defense`等のステータスを保持。
+
+## ゲージ計算のアルゴリズム (AdvanceToNextActor)
+各キャラについて「閾値(100)に届くまでの残りtick数」 = `(100 - gauge) / speed` を計算し、最小tickのキャラが次の行動者となる。同tickなら速度が高い方を優先。行動者確定後、全キャラのゲージをそのtick数分進める。
+
+```c#
+static int AdvanceToNextActor(IReadOnlyList<CharacterStatus> characters, float[] gauges)
+{
+    int actorIndex = 0;
+    float minTicks = TicksToThreshold(characters[0].Speed, gauges[0]);
+    for (int i = 1; i < characters.Count; i++)
+    {
+        float ticks = TicksToThreshold(characters[i].Speed, gauges[i]);
+        bool isFaster = ticks < minTicks;
+        bool isTieButHigherSpeed = ticks == minTicks && characters[i].Speed > characters[actorIndex].Speed;
+        if (isFaster || isTieButHigherSpeed)
+        {
+            minTicks = ticks;
+            actorIndex = i;
+        }
+    }
+
+    for (int i = 0; i < characters.Count; i++)
+    {
+        gauges[i] += characters[i].Speed * minTicks;
+    }
+
+    return actorIndex;
+}
+```
+(`TurnOrderCalculator.cs:48-70`)
+
+## SimulateとAdvanceの違い
+- `Simulate`: 引数`characters`の`NextTurnCount`を書き換えず(`CaptureGauges`でコピーを取る)、`turnCount`分の未来を先読みして返す。UIのターン予告表示に使う。
+- `Advance`: 実際に`characters[i].NextTurnCount`を書き換え、1手進める。行動者のゲージは閾値分を差し引いた余りを保持する(ため込みは消えない)。
+
+```c#
+public TurnNode Advance(IReadOnlyList<CharacterStatus> characters)
+{
+    var gauges = CaptureGauges(characters);
+    int actorIndex = AdvanceToNextActor(characters, gauges);
+    for (int i = 0; i < characters.Count; i++)
+    {
+        characters[i].NextTurnCount = gauges[i];
+    }
+    characters[actorIndex].NextTurnCount -= ActionThreshold;
+    return new TurnNode(characters[actorIndex], 1);
+}
+```
+
+## TurnManagerの役割
+```c#
+public CharacterStatus AdvanceTurn()
+{
+    var actedNode = _turnOrderCalculator.Advance(_characters);
+    return actedNode.Actor;
+}
+
+public void EndTurn(CharacterStatus actor)
+{
+    TurnEnded?.Invoke(actor);
+    RefreshUpcomingTurns();
+}
+```
+(`TurnManager.cs:33-45`。2026-08-29のNo.100で`RefreshUpcomingTurns`の呼び出し位置が`AdvanceTurn`から`EndTurn`へ移動した)
+
+`AdvanceTurn`は行動キャラを確定するだけで、アビリティ選択など実際の行動処理は呼び出し元([BattleLoop](../クラス設計/BattleLoop.md))の責務。`EndTurn`は行動キャラの手番終了時に呼ばれる想定で、[StatusEffectManager](../クラス設計/StatusEffectManager.md)がこのイベントを購読し持続ターン減算を行う([バフ・デバフ/特殊パラメータ基盤](バフ・デバフ／特殊パラメータ基盤.md)を参照)。TurnManager自身はStatusEffectManagerの存在を知らず、イベント経由の一方向依存になっている。
+
+設計判断(2026-08-29、No.100): 当初`RefreshUpcomingTurns`は`AdvanceTurn`側で呼んでいたが、`UpcomingTurns`(Viewが購読するターン順ストリップ)の更新はターンノードの「消化演出」トリガーになるため、行動キャラが確定した瞬間ではなく、その行動(アビリティ実行など)が完全に終わったあとに発火させたいという要件で`EndTurn`へ移した。
+
+## ターン表示の同期待ち (IsTurnDisplayReady) — 2026-08-29 No.100で追加
+`TurnManager`は`_isTurnDisplayReady`(初期値true)を持ち、`NotifyTurnDisplayReady(bool)`でView側から更新される(`TurnManager.cs:22-26, 52-56`)。[Turn_ParentView](../クラス設計/Turn_ParentView.md)は`UpcomingTurns`更新の度に一旦falseへ倒し、消化/シフト演出(DOTweenのシーケンス、演出が連続する場合はQueueで直列化)が全て完了してから改めてtrueへ戻す(`Turn_ParentView.cs:49-73`)。[BattleLoop](../クラス設計/BattleLoop.md)は`WaitForTurnDisplayReadyAsync`でこれを待ってから次の手番処理へ進むため、View側の演出中に次のアビリティ選択UIなどが割り込むことはない(`BattleLoop.cs:59-60, 151-170`)。
+
+## 行動順遅延 (Delay) — 2026-08-22 No.87で追加
+`TurnOrderCalculator.Delay(target, characters)`は、targetの次回の行動予定を現在の行動順予測(Simulate)上で1つ後ろ(直後に控える別キャラの直後)にずらす(`TurnOrderCalculator.cs:39-74`)。内部では`characters.Count * 4 + 4`件先まで先読みしてtargetの次回とその直後の別キャラを探し、その直後キャラが閾値に届くよりわずかか(`DelayEpsilon = 0.001f`)にtarget.NextTurnCountを再設定する。バトルフロー側からは[`BuffDispelAndDelayAbilityDataAsset`](../クラス設計/BuffDispelAndDelayAbilityDataAsset.md).ApplyAdditionalEffectが呼ぶ(No.87で追加された、バフ解除+行動順遅延を同時に行うアビリティ)。後継キャラが見つからない(先読み範囲内にtargetの次回行動がない/他キャラがいない)場合は何もしない。
+
+## テストで保証されている挙動 (TurnOrderCalculator_Test.cs)
+- 高速なキャラが先に行動する(`Simulate_HigherSpeedActsFirst`)
+- `Simulate`は元データのゲージを変更しない(`Simulate_DoesNotMutateSourceGauge`)
+- 同tickは速度が高い方が優先(`Simulate_TieBreaksByHigherSpeed`)
+- `Advance`は閾値消費後に余りを残さない(1体のみのケースでは必ず0になる仕様。`Advance_ConsumesThresholdAndLeavesNoRemainder`、以前は`...AndKeepsRemainder`という逆の期待値だったがNo.91で修正済み。下記参照)
+- `Delay`は後継キャラの直後にターンをずらす(`Delay_SwapsTargetWithNextScheduledActor`)、後継がいなければ何もしない(`Delay_WithNoOtherCharacter_DoesNotChangeGauge`)
+- `TurnOrder`は1から連番で振られる(`Simulate_ReturnsSequentialTurnOrderNumbers`)
+
+## 未実装として残っている部分
+特になし。過去に既知の課題としてあった`Advance`の残ターン計算の不一致は下記の通りNo.91で解決済み。
+
+## 解決済みの既知の課題 (No.91) — 2026-08-31時点で更新
+`TurnOrderCalculator.Advance`の残ターン計算がテストの期待値と不一致だった問題は[No.91](https://app.notion.com/p/3c05414bc8b78102bc42d2e6ab9a6acf)で調査され、実装(連続時間モデル、閾値ちょうどに到達させる設計)を正とし、テスト側の期待値(20→0)とテスト名を修正する形で解決済み([PR #133](https://github.com/OzuAkira/Dissidia-oo-like/pull/133))。つまり単一キャラのケースではSpeedの値に関わらず行動後の残ゲージは必ず0になる仕様が正として確定した。なお`AdvanceToNextActor`のアルゴリズム上、行動者は「閾値までのtick数が最小だったキャラ」であり、その最小tick数だけ全キャラのゲージを進めるため、行動者のゲージは代数的に常にちょうど100(閾値)に到達する。したがってこの「残り0」という性質はキャラクター数によらず一般に成り立つ([`TurnOrderCalculator`](../クラス設計/TurnOrderCalculator.md)参照)。
