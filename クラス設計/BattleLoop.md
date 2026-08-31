@@ -6,53 +6,65 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Rules/BattleLoop.cs
 # BattleLoop
 
 ## 概要
-- [TurnManager](TurnManager.md)を実際に周回させ、いずれかの陣営が全滅するまでターンを進行させる戦闘全体のメインループ(`BattleLoop.cs:14-16`のクラスコメント)。`RunAsync`が唯一のpublicエントリーポイントで、`BattleResult`(`PlayerVictory`/`EnemyVictory`、このファイル内で定義されるenum、`BattleLoop.cs:8-12`)が確定するまで内部でawaitし続ける。
-- [TurnManager](TurnManager.md)が「行動キャラの確定」までしか行わないのに対し、`BattleLoop`は実際の「行動実行」(プレイヤーのアビリティ選択待ち・敵AIの行動決定・[AbilityExecutor](AbilityExecutor.md)の実行)を担う層。プレイヤーの手番では`BattleMenuManager`(本バッチのスコープ外)にアビリティ選択を開始させて選択完了を待ち、[AbilityExecutor](AbilityExecutor.md)を実行する。敵の手番は最小限のAI(常に先頭のアビリティを、対象未指定=[AbilityExecutor](AbilityExecutor.md)側のフォールバックで相手0番目に対して実行する)。
-- 手番ごとに複数のView側演出完了通知を`UniTaskCompletionSource`でラップして待機する「演出待ちの直列化」を担う。戦闘開始演出・ターンストリップ演出・アビリティメニュー退場演出・アビリティモーション再生完了の4種の待機ヘルパーがあり、いずれも同じパターン(対象のReactive値/イベントを`Subscribe`し、条件成立で`TrySetResult`、キャンセル時は`TrySetCanceled`)で実装されている。
+- TurnManagerを実際に周回させ、いずれかの陣営が全滅するまでターンを進行させる戦闘全体のメインループ。RunAsyncが唯一のpublicエントリーポイントで、BattleResult(PlayerVictory/EnemyVictory、enumとしてこのファイル内で定義)が確定するまで内部でawaitし続ける。
+- 手番ごとに[BattleIntroState](BattleIntroState.md)(初回のみ)/TurnManager.IsTurnDisplayReady/BattleMenuManager.IsAbilityMenuHidden/AbilityMotionState.OnMotionFinishedなど、複数のView側演出完了通知をUniTaskCompletionSourceでラップして待機する「演出待ちの直列化」を担う。
+- プレイヤー手番ではBattleMenuManagerにアビリティ選択を開始させて選択完了(OnSelectionConfirmed)を待ち、敵手番では手持ち先頭のアビリティを対象未指定で実行する最小限のAIとして振る舞う。いずれの場合もAbilityExecutor.Executeへ選択結果を渡して行動効果を確定させ、モーション再生完了を待ってから次のターンへ進む。
+- TurnManager.AdvanceTurn/EndTurnを直接呼び出しており、ターン進行システムが「呼び出し元(バトルフロー)の責務」としていた行動処理の実体を担うクラスにあたる。
 
-## コンストラクタで受け取る依存
-`BattleLoop.cs:19-37`。いずれも[BattleLifetimeScope](BattleLifetimeScope.md)からSingletonとして注入される。
-- [TurnManager](TurnManager.md) — ターン進行の駆動先。
-- [BattleMemberManager](BattleMemberManager.md) — `_characters`(全キャラクター一覧、勝敗判定にも使う)の取得元。
-- `BattleMenuManager`(本バッチのスコープ外) — プレイヤーのアビリティ選択UIの起動・選択結果通知元。
-- [StatusEffectManager](StatusEffectManager.md) / [SpecialParameterManager](SpecialParameterManager.md) — [AbilityExecutor](AbilityExecutor.md).`Execute`にそのまま渡す実行時コンテキスト。
-- [TurnOrderCalculator](TurnOrderCalculator.md) — [AbilityExecutor](AbilityExecutor.md).`Execute`に渡す(ターン遅延効果=`Delay`の実行のため)。
-- `BattleIntroState` / `AbilityMotionState`(いずれも本バッチのスコープ外) — 戦闘開始演出・アビリティモーション再生完了の待機対象。
+## 各メソッドの解説
 
-## メソッド
+### RunAsync
+- publicなエントリーポイント。戦闘開始演出完了を待ってから、勝敗が決まるまで「行動者決定→ターン表示演出待ち→プレイヤー/敵の手番処理→アビリティメニュー非表示演出待ち→EndTurn」というループを回し続ける。
+- Battleシーンの初期化処理(戦闘開始時)から1回だけ呼ばれ、戦闘終了まで待機され続ける想定。
+- 引数
+  - cancellation: 戦闘ループ全体を中断するためのCancellationToken
 
-### RunAsync(cancellation)
-- 唯一のpublicエントリーポイント(`BattleLoop.cs:48-75`)。処理の流れ:
-  1. `WaitForIntroFinishedAsync`で戦闘開始演出(`BattleIntroState.IsFinished`)完了を待つ。
-  2. `while(true)`ループ: `TryGetResult`で勝敗が決まっていれば`BattleResult`を返して終了。
-  3. [TurnManager](TurnManager.md).`AdvanceTurn()`で行動キャラを確定。
-  4. `WaitForTurnDisplayReadyAsync`でターンストリップ演出の完了を待つ(次のターンのUIが前の演出に割り込まないようにするため — 設計意図は[TurnManager](TurnManager.md)の`EndTurn`/`NotifyTurnDisplayReady`側を参照)。
-  5. `actor.Team`がプレイヤーかどうかで`ExecutePlayerTurnAsync`/`ExecuteEnemyTurnAsync`を実行。
-  6. [TurnManager](TurnManager.md).`EndTurn(actor)`を呼び、行動完了を通知(ここで`TurnEnded`イベント発火・ターンストリップ更新が起きる)。
-  7. `UniTask.Yield`で1フレーム譲ってループを継続。
+### ExecutePlayerTurnAsync
+- プレイヤー手番の処理。BattleMenuManager.StartSelectionで選択を開始し、選択確定(WaitForSelectionAsync)を待つ。SingleAllyのみAllyTargetを、それ以外は常設のEnemyTargetを実際の対象として選び、AbilityExecutor.Executeを呼んだ後、モーション再生完了を待つ。
+- RunAsyncのループ内で、手番キャラがCharacterTeam.Playerのときに呼ばれる。
+- 引数
+  - actor: 手番のプレイヤーキャラクターのCharacterStatus
+  - cancellation: RunAsyncから引き継がれたCancellationToken
 
-### ExecutePlayerTurnAsync(actor, cancellation)
-- `BattleLoop.cs:77-92`。`_battleMenuManager.StartSelection(actor, _characters)`でアビリティ選択UIを開始し、`WaitForSelectionAsync`で選択確定を待つ。
-- 選択されたアビリティの`Target`が`AbilityTarget.SingleAlly`の場合のみ`selection.AllyTarget`を、それ以外(`Single`/`All`/`AllAlly`)は常設の`selection.EnemyTarget`を対象として使う(`BattleLoop.cs:82-85`)。
-- `WaitForAbilityMenuHiddenAsync`でアビリティアイコンの退場演出完了を待ってから、[AbilityExecutor](AbilityExecutor.md).`Execute`を呼び出し、`WaitForMotionFinishedAsync`でモーション再生完了を待つ。
+### ExecuteEnemyTurnAsync
+- 敵手番の最小限のAI処理。アビリティを持たない場合は何もせず終了、持っていれば常に手持ち先頭のアビリティを対象未指定(AbilityExecutor側のフォールバックで相手0番目)で実行し、モーション再生完了を待つ。
+- RunAsyncのループ内で、手番キャラがCharacterTeam.Enemyのときに呼ばれる。
+- 引数
+  - actor: 手番の敵キャラクターのCharacterStatus
+  - cancellation: RunAsyncから引き継がれたCancellationToken
 
-### ExecuteEnemyTurnAsync(actor, cancellation)
-- `BattleLoop.cs:96-105`。最小限のAI: `WaitForAbilityMenuHiddenAsync`を待った後、`actor.Abilities`が空なら何もせず終了。そうでなければ`actor.Abilities[0]`(先頭のアビリティ)を、対象を指定せずに[AbilityExecutor](AbilityExecutor.md).`Execute`する(対象解決は[AbilityExecutor](AbilityExecutor.md)側のフォールバックである「相手0番目」に委ねる)。プレイヤー側と同様`WaitForMotionFinishedAsync`で完了を待つ。
+### WaitForMotionFinishedAsync
+- AbilityMotionState.OnMotionFinishedの次の1回の発火をUniTaskCompletionSourceでラップして待つprivateヘルパー。発火時に購読を解除しTrySetResultする。cancellation発火時も購読解除しTrySetCanceledする。
+- ExecutePlayerTurnAsync/ExecuteEnemyTurnAsyncそれぞれの末尾で、AbilityExecutor.Execute呼び出し後に呼ばれる。
+- 引数
+  - cancellation: 呼び出し元から引き継がれたCancellationToken
 
-### 演出待ちヘルパー群(いずれも`UniTaskCompletionSource`ベース、`BattleLoop.cs:108-213`)
-- `WaitForMotionFinishedAsync` — `AbilityMotionState.OnMotionFinished`の次の1回の発火を待つ。
-- `WaitForIntroFinishedAsync` — `BattleIntroState.IsFinished`が`true`になるまで待つ。
-- `WaitForTurnDisplayReadyAsync` — [TurnManager](TurnManager.md).`IsTurnDisplayReady`が`true`になるまで待つ。
-- `WaitForAbilityMenuHiddenAsync` — `BattleMenuManager.IsAbilityMenuHidden`が`true`になるまで待つ。
-- `WaitForSelectionAsync` — `BattleMenuManager.OnSelectionConfirmed`の次の1回の発火(`BattleAbilitySelection`)を待つ。
-- いずれも`cancellation.Register`でキャンセル時に購読を破棄し`TrySetCanceled`するパターンで統一されている。
+### WaitForIntroFinishedAsync
+- BattleIntroState.IsFinishedがtrueになるのを待つprivateヘルパー。既にfalseの通知は無視し、trueになった時点で購読解除しTrySetResultする。
+- RunAsyncの冒頭、ループに入る前に1回だけ呼ばれる。
+- 引数
+  - cancellation: RunAsyncから引き継がれたCancellationToken
 
-### TryGetResult(out result)
-- `BattleLoop.cs:215-229`。`_characters`を`Team`でフィルタし、敵陣営が全員`!IsAlive`なら`PlayerVictory`、プレイヤー陣営が全員`!IsAlive`なら`EnemyVictory`を返す。どちらでもなければ`false`。
+### WaitForTurnDisplayReadyAsync
+- TurnManager.IsTurnDisplayReadyがtrueになるのを待つprivateヘルパー。falseの通知は無視し、trueになった時点で購読解除しTrySetResultする。
+- RunAsyncのループ内で、TurnManager.AdvanceTurnの直後に毎回呼ばれる。
+- 引数
+  - cancellation: RunAsyncから引き継がれたCancellationToken
 
-## 協働クラス
-- [TurnManager](TurnManager.md): ターン進行の駆動先(`AdvanceTurn`/`EndTurn`/`IsTurnDisplayReady`)。
-- [BattleMemberManager](BattleMemberManager.md): 全キャラクター取得元。
-- [AbilityExecutor](AbilityExecutor.md): 実際のアビリティ実行処理の委譲先。
-- [StatusEffectManager](StatusEffectManager.md) / [SpecialParameterManager](SpecialParameterManager.md) / [TurnOrderCalculator](TurnOrderCalculator.md): [AbilityExecutor](AbilityExecutor.md)実行時に渡す実行時コンテキスト。
-- [BattleInitializer](BattleInitializer.md): `RunAsync`を起動する呼び出し元。
+### WaitForAbilityMenuHiddenAsync
+- BattleMenuManager.IsAbilityMenuHiddenがtrueになるのを待つprivateヘルパー。falseの通知は無視し、trueになった時点で購読解除しTrySetResultする。
+- RunAsyncのループ内で、手番処理(ExecutePlayerTurnAsync/ExecuteEnemyTurnAsync)の直後、TurnManager.EndTurnを呼ぶ前に毎回呼ばれる。
+- 引数
+  - cancellation: RunAsyncから引き継がれたCancellationToken
+
+### WaitForSelectionAsync
+- BattleMenuManager.OnSelectionConfirmedの次の1回の発火をUniTaskCompletionSource\<BattleAbilitySelection\>でラップして待つprivateヘルパー。発火時に購読解除しTrySetResultで選択結果を返す。
+- ExecutePlayerTurnAsyncから、BattleMenuManager.StartSelection呼び出し直後に呼ばれる。
+- 引数
+  - cancellation: 呼び出し元から引き継がれたCancellationToken
+
+### TryGetResult
+- 敵陣営が全滅していればPlayerVictory、プレイヤー陣営が全滅していればEnemyVictoryをresultに設定してtrueを返し、どちらも全滅していなければfalseを返すprivateな判定メソッド。
+- RunAsyncのループ先頭で、次の行動者を決定する前に毎回呼ばれる。
+- 引数
+  - なし(戻り値はout引数resultに設定される)
