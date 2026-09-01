@@ -59,11 +59,11 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Menu/BattleMenuManager
 
 ## 用途
 - [BattleCursorSystem](BattleCursorSystem.md)が入力(移動/確定/キャンセル)をこのクラスの各メソッド呼び出しに変換する仲介役を担う。
-- `BattleLoop`(ホワイトリスト対象外だが呼び出し元として言及)が`StartSelection`でプレイヤー手番を開始し、`OnSelectionConfirmed`をawaitで受け取って`AbilityExecutor.Execute`へ処理を渡す。
+- [BattleLoop](BattleLoop.md)(呼び出し元として言及)が`StartSelection`でプレイヤー手番を開始し、`OnSelectionConfirmed`をawaitで受け取って`AbilityExecutor.Execute`へ処理を渡す。
 
 ## 協働クラス
 - [AbilitySelectElement](AbilitySelectElement.md) / [TargetSelectElement](TargetSelectElement.md) — 各選択肢リストの要素型。
 - [BattleCursorSystem](BattleCursorSystem.md) — カーソル入力をこのクラスの各メソッドへ変換する側。
 - [BattleAbilitySelection](BattleAbilitySelection.md) — `OnSelectionConfirmed`のペイロード型。同一ファイル内に定義。
 - [AbilitySelect_ChildView](AbilitySelect_ChildView.md) / [Target_ChildView](Target_ChildView.md) — `AbilitySelectElements`/`EnemyTargetSelectElements`/`AllyTargetSelectElements`を購読して表示する側。
-- `BattleLoop`(ホワイトリスト対象外) — `StartSelection`の呼び出し元、`OnSelectionConfirmed`の購読先。
+- [BattleLoop](BattleLoop.md) — `StartSelection`の呼び出し元、`OnSelectionConfirmed`の購読先。

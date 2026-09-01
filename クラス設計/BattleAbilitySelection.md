@@ -14,7 +14,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Menu/BattleMenuManager
 - `AllyTarget : CharacterStatus` — 確定した味方ターゲット。`AbilityTarget.SingleAlly`以外の選択では常に`null`。
 
 ## 用途
-- [BattleMenuManager](BattleMenuManager.md).`OnSelectionConfirmed`のペイロードとして発行され、`BattleLoop.ExecutePlayerTurnAsync`(ホワイトリスト対象外)がawaitで受け取って`AbilityExecutor.Execute`へ渡す値の元になる。
+- [BattleMenuManager](BattleMenuManager.md).`OnSelectionConfirmed`のペイロードとして発行され、[BattleLoop](BattleLoop.md).`ExecutePlayerTurnAsync`がawaitで受け取って[AbilityExecutor](AbilityExecutor.md).`Execute`へ渡す値の元になる。
 
 ## 協働クラス
 - [BattleMenuManager](BattleMenuManager.md) — 生成元(`Confirm`/`ConfirmAlly`)。同一ファイルに定義。
