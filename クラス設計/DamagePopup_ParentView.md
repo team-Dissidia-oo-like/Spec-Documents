@@ -6,19 +6,22 @@ defined_file: Assets/Project/Scripts/Battle/Views/DamagePopup_ParentView.cs
 # DamagePopup_ParentView
 
 ## 概要
-- AbilityMotionState.OnHit/OnMotionFinishedを購読し、対象キャラクターごとにDamagePopup_Viewを生成するMonoBehaviour。位置決めは自前で行わず、対象のAllyStatus_ChildView/EnemyStatus_ChildViewのRectTransformの子としてInstantiateすることで、既存のステータスパネル追従ロジック(敵は頭上ワールド座標トラッキング、味方は固定スロット)にそのまま乗せる。
+- AbilityMotionState.OnHit/OnMotionFinishedを購読し、対象キャラクターごとにDamagePopup_Viewを生成するMonoBehaviour。
+- 表示位置は対象キャラクターのフィールド上のワールド座標([FieldCharacter_ParentView](FieldCharacter_ParentView.md)が保持する`AllyTransforms`/`EnemyTransforms`)を、生成する瞬間に1回だけスクリーン座標経由でCanvasのローカル座標に変換して決める。味方・敵いずれも同じ変換ロジックを使う(ステータスパネルの位置には依存しない)。
+- ポップアップは`_displaySeconds`(既定1.2秒程度)で自壊する短命な表示のため、[EnemyStatus_ChildView](EnemyStatus_ChildView.md)のような`LateUpdate`での毎フレーム追従は行わない。生成時点の1回の変換で位置を固定し、その後キャラクターが動いてもポップアップは追従しない。
 - OnHitは1ヒットごとの対象別ダメージ内訳、OnMotionFinishedはそのモーション全体を通じた対象別合計ダメージを運ぶ。OnMotionFinished側はAttackCountが1(単発)の場合は表示しない仕様のため、直前のOnMotionRequestedで受け取ったヒット数を保持しておき判定に使う。
-- シーケンス上は、AbilityMotionStateとステータスパネルView(AllyStatus_ParentView/EnemyStatus_ParentView)を仲介し、「ダメージが発生した」というModelの通知を実際の画面上の数値表示に変換する部分を担う。詳細は[アビリティモーション再生とダメージ表示](../機能/アビリティモーション再生とダメージ表示.md)参照。
+- シーケンス上は、[AbilityMotionState](AbilityMotionState.md)と[FieldCharacter_ParentView](FieldCharacter_ParentView.md)を仲介し、「ダメージが発生した」というModelの通知を実際の画面上の数値表示に変換する部分を担う。詳細は[アビリティモーション再生とダメージ表示](../機能/アビリティモーション再生とダメージ表示.md)参照。
 
 ## フィールド
 ```csharp
 public class DamagePopup_ParentView : MonoBehaviour
 {
+    [SerializeField] RectTransform _canvasRectTransform; // ポップアップの生成先Canvas RootのRectTransform
+    [SerializeField] Camera _worldCamera; // ワールド座標→スクリーン座標変換に使うカメラ
     [SerializeField] GameObject _damagePopupPrefab; // DamagePopup_Viewを持つプレハブ
-    [SerializeField] Vector2 _popupAnchoredOffset; // ステータスパネル基準の表示オフセット
+    [SerializeField] Vector3 _headOffset; // 対象キャラクターの頭上に浮かせるワールド座標オフセット
 
-    AllyStatus_ParentView _allyStatusParentView;
-    EnemyStatus_ParentView _enemyStatusParentView;
+    FieldCharacter_ParentView _fieldCharacterParentView;
     int _pendingHitCount; // 直近のRequestMotionのヒット数。2以上の場合のみ終了時合計を表示する判定に使う
 }
 ```
@@ -26,11 +29,11 @@ public class DamagePopup_ParentView : MonoBehaviour
 ## 各メソッドの解説
 
 ### Construct
-- `[Inject]`が付与されたpublicメソッド。AllyStatus_ParentView/EnemyStatus_ParentViewをフィールドに保持し、abilityMotionStateのOnMotionRequested/OnHit/OnMotionFinishedをそれぞれ購読する。
+- `[Inject]`が付与されたpublicメソッド。FieldCharacter_ParentViewをフィールドに保持し、abilityMotionStateのOnMotionRequested/OnHit/OnMotionFinishedをそれぞれ購読する。
 - VContainerがこのMonoBehaviourをシーン上で解決する際、DIコンテナ構築時に1回だけ自動的に呼び出す。
 - 引数
-  - abilityMotionState: AbilityMotionState(OnMotionRequested/OnHit/OnMotionFinishedを持つ)がDIされる
-  - allyStatusParentView/enemyStatusParentView: 対象キャラクターに対応するステータスパネルのRectTransformを引くために使う、DIされた既存View
+  - abilityMotionState: [AbilityMotionState](AbilityMotionState.md)(OnMotionRequested/OnHit/OnMotionFinishedを持つ)がDIされる
+  - fieldCharacterParentView: [FieldCharacter_ParentView](FieldCharacter_ParentView.md)(対象キャラクターのフィールド上ワールドTransformをAllyTransforms/EnemyTransformsとして持つ)がDIされる
 
 ### OnHit
 - private。渡された対象別ダメージ内訳を1件ずつSpawnPopupに渡す。
@@ -45,14 +48,14 @@ public class DamagePopup_ParentView : MonoBehaviour
   - totalByTarget: そのモーション全体を通じて対象ごとに与えた合計ダメージ一覧(AbilityHitTargetDamageのリスト)
 
 ### SpawnPopup
-- private。対象のTeamに応じてAllyStatus_ParentView/EnemyStatus_ParentViewのGetChildViewTransformでアンカーとなるRectTransformを取得し、`_damagePopupPrefab`をその子としてInstantiate、DamagePopup_View.Setupにダメージ数値を渡す。
+- private。対象のTeamに応じて`_fieldCharacterParentView`のAllyTransforms/EnemyTransformsから対象のワールドTransformを取得し、`_worldCamera.WorldToScreenPoint(targetTransform.position + _headOffset)`でスクリーン座標に変換した上で、`RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRectTransform, screenPoint, null, out localPoint)`で`_canvasRectTransform`基準のローカル座標に変換する。`_damagePopupPrefab`を`_canvasRectTransform`の子としてInstantiateしてanchoredPositionにlocalPointを設定し、DamagePopup_View.Setupにダメージ数値を渡す。
 - OnHit/OnMotionFinishedから、表示すべきダメージ1件ごとに呼ばれる。
 - 引数
   - target: ダメージを受けたCharacterStatus(味方・敵いずれもありうる)
   - damage: そのキャラクターに表示すべきダメージ数値
 
 ## 未実装として残っている部分
-- 設計段階(設計チケット)のため未実装。実装チケット完了後、実際のコード(ファイル:行番号)に合わせて更新する。
+- 上記の設計は未実装。実装完了後、実際のコード(ファイル:行番号)に合わせて更新する。
 
 ## テストで保証されている挙動
 - View層かつユニットテスト対象外のため、この節は省略する。
