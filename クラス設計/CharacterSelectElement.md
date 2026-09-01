@@ -1,5 +1,5 @@
 ---
-tags: [Edit, Model, 派生クラス]
+tags: [Edit, Model, 派生インターフェース]
 defined_file: Assets/Project/Scripts/Edit/Model/Menue/Elements/CharacterSelectElement.cs
 ---
 
