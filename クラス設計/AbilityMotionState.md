@@ -50,8 +50,10 @@ public class AbilityMotionState
 - モーション再生View側が再生終了のAnimationEventから呼ぶ。BattleLoopはOnMotionFinishedの発火を1回待ってから次のターンへ進む。
 - 引数(なし)
 
+`AbilityMotionState.cs:31-76`
+
 ## 未実装として残っている部分
-- 上記の設計は未実装。実装完了後、実際のコード(ファイル:行番号)に合わせて更新する。
+特になし。
 
 ## テストで保証されている挙動
 - RequestMotion→NotifyHit→NotifyMotionFinishedの一連の流れ、HP反映タイミングは`BattleLoop_Test`で保証済み。

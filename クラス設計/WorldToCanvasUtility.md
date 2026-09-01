@@ -33,8 +33,10 @@ public static class WorldToCanvasUtility
   - worldCamera: ワールド→スクリーン変換に使うカメラ
   - canvasRectTransform: 変換先CanvasのRectTransform
 
+`WorldToCanvasUtility.cs:7-12`
+
 ## 未実装として残っている部分
-- 上記の設計は未実装。実装完了後、実際のコード(ファイル:行番号)に合わせて更新する。
+特になし。
 
 ## テストで保証されている挙動
 - View層かつユニットテスト対象外のため、この節は省略する。
