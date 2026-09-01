@@ -1,0 +1,46 @@
+---
+tags: [Battle, Model]
+defined_file: Assets/Project/Scripts/Battle/Models/System/Input/BattleInput.cs
+---
+
+# BattleInput
+
+## 概要
+Unity Input Systemの`PlayerInputActions`をラップし、Move(方向)・Fire・Cancelの入力をR3の`ReactiveProperty`/`Subject`として公開する入力アダプタ層。Move入力はVector.Up/Down/Left/Rightそれぞれの押下状態を持つDictionaryとして`_moveValue`に保持し、Fire/Cancelは`Subject<Unit>`のイベントとして通知する。
+
+[BattleCursorSystem](BattleCursorSystem.md)が`MoveValue`/`OnFireEvent`/`OnCancelEvent`を購読し、メニューカーソルの移動・確定・キャンセル操作に変換する、という入力起点の役割を担う。
+
+`IDisposable`を実装し、Dispose時にコールバック解除と`PlayerInputActions`の破棄(Edit Modeテスト時は破棄せず参照をnullにするだけ)を行う。
+
+## フィールド/プロパティ
+- `_inputActions : PlayerInputActions` — Input SystemのGenerated C# Wrapperクラスのインスタンス。
+- `_moveValue : ReactiveProperty<Dictionary<Vector, bool>>`(公開名`MoveValue`) — 4方向それぞれが押されているかを表すbool辞書。初期値は全方向`false`。
+- `_onFire : Subject<Unit>`(公開名`OnFireEvent`) — 確定入力。
+- `_onCancel : Subject<Unit>`(公開名`OnCancelEvent`) — キャンセル入力。
+- `_disposables : CompositeDisposable` — 上記R3オブジェクトのまとめ役。
+
+## 各メソッドの解説
+
+### コンストラクタ
+- `PlayerInputActions`をインスタンス化し、Move(performed/canceled)/Fire(performed)/Cancel(performed)の各コールバックを登録してから`Enable()`する。
+
+### OnMove
+- Move入力(performed/canceled)を受け取り、`context.ReadValue<Vector2>()`のx/y符号からUp/Down/Left/Rightそれぞれの真偽値を算出して`_moveValue`の中身(Dictionary)を書き換えるprivateなコールバック。`ForceNotify()`で辞書の中身書き換えを購読者に通知する。
+- コンストラクタで`_inputActions.Battle.Move.performed`/`canceled`に登録され、Input System側が入力デバイスの状態変化を検知した際に自動的に呼ばれる。
+- 引数
+  - context: Input Systemから渡されるコールバックコンテキスト。`ReadValue<Vector2>()`でスティック/十字キーの入力ベクトルを取得するのに使う。
+
+### OnFire / OnCancel
+- それぞれ`_onFire.OnNext(Unit.Default)`/`_onCancel.OnNext(Unit.Default)`を発火するだけの薄いprivateコールバック。
+- コンストラクタで`_inputActions.Battle.Fire.performed`/`Cancel.performed`に登録され、対応するボタン入力時にInput Systemから自動的に呼ばれる。
+- 引数
+  - context: Input Systemから渡されるコールバックコンテキスト(値は使用せず、呼ばれたこと自体をイベントとして流すのみ)。
+
+### Dispose
+- 登録した各コールバックを解除し、`PlayerInputActions`をDisable/Disposeする(`Application.isPlaying`が`false`の場合はEdit Modeテスト等での安全のためDisposeせず参照をnullにするだけ)。`_moveValue`/`_onFire`/`_onCancel`も`CompositeDisposable`経由でまとめて破棄する。
+- `BattleInput`を保持するDIコンテナ(VContainerのLifetimeScope破棄時など)、またはこれを直接管理するオブジェクトの破棄時に呼ばれる想定。
+- 引数
+  - なし
+
+## 協働クラス
+- [BattleCursorSystem](BattleCursorSystem.md) — `MoveValue`/`OnFireEvent`/`OnCancelEvent`の唯一の購読元。
