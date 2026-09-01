@@ -1,5 +1,5 @@
 ---
-tags: [Battle, MasterSO]
+tags: [Battle, MasterSO, 派生クラス]
 defined_file: Assets/Project/Scripts/MasterSO/Ability/BuffDispelAndDelayAbilityDataAsset.cs
 ---
 
