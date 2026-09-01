@@ -7,7 +7,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/FieldCharacter_ParentView.cs
 
 ## 概要
 - 戦闘開始時、味方/敵の仮オブジェクトをInspectorで設定した座標(`_allySlotPositions`/`_enemySlotPositions`)にInstantiateするだけの簡易MonoBehaviour。出現演出そのもの(アニメーション)は未実装で、配置が終わり次第即座に完了を通知する。
-- 生成した敵オブジェクトのTransformは`EnemyTransforms`として、生成した味方オブジェクトのTransformは`AllyTransforms`として公開し、EnemyStatus_ParentViewやDamagePopup_ParentViewなどがワールド座標を参照できるようにする。
+- 生成した敵オブジェクトのTransformは`EnemyTransforms`として公開し、EnemyStatus_ParentViewが頭上UIの追従先として参照する。また、CharacterStatusから対応する配置済みTransformを解決する`TryGetTransform`を公開し、DamagePopup_ParentViewがダメージポップアップの表示位置解決に使う(味方・敵いずれのCharacterStatusでも解決できる)。
 
 ## 各メソッドの解説
 
@@ -23,6 +23,12 @@ defined_file: Assets/Project/Scripts/Battle/Views/FieldCharacter_ParentView.cs
 - 引数
   - prefab: 生成する仮オブジェクトのプレハブ(`_allyNodePrefab`または`_enemyNodePrefab`)
   - position: Inspectorで設定されたそのインデックスに対応するローカル座標(`_allySlotPositions[i]`または`_enemySlotPositions[i]`)
+
+### TryGetTransform
+- public。引数のcharacter.Teamに応じて`_enemyTransforms`/`_allyTransforms`のどちらを見るかを決め、character.PartyIndexに対応する要素があればtransformへ出力してtrueを返す。範囲外ならfalseを返す(`FieldCharacter_ParentView.cs:96-107`)。
+- OnMotionRequested(行為者のTransform解決)、およびDamagePopup_ParentView.SpawnPopup(被弾したキャラクターのTransform解決)の両方から呼ばれる。
+- 引数
+  - character: Transformを解決したいCharacterStatus(味方・敵いずれも可)
 
 ## 未実装として残っている部分
 実際の入場アニメーション自体(出現演出のアニメーション化)は未実装。配置座標への`Instantiate`が終わった時点を「演出完了」とみなす簡易実装になっている。詳細は[戦闘開始演出(完了通知基盤)](../機能/戦闘開始演出(完了通知基盤).md)参照。
