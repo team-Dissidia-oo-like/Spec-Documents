@@ -1,5 +1,5 @@
 ---
-tags: [Battle, MasterSO]
+tags: [Battle, MasterSO, 基底クラス]
 defined_file: Assets/Project/Scripts/MasterSO/StatusEffect/StatusEffectDataAsset.cs
 ---
 
