@@ -1,5 +1,5 @@
 ---
-tags: [Battle, Model]
+tags: [Battle, Model, 派生インターフェース]
 defined_file: Assets/Project/Scripts/Battle/Models/System/Contracts/AbilityContext.cs
 ---
 
