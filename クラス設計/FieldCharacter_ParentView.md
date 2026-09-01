@@ -7,12 +7,12 @@ defined_file: Assets/Project/Scripts/Battle/Views/FieldCharacter_ParentView.cs
 
 ## 概要
 - 戦闘開始時、味方/敵の仮オブジェクトをInspectorで設定した座標(`_allySlotPositions`/`_enemySlotPositions`)にInstantiateするだけの簡易MonoBehaviour。出現演出そのもの(アニメーション)は未実装で、配置が終わり次第即座に完了を通知する。
-- 生成した敵オブジェクトのTransformは`EnemyTransforms`として公開し、EnemyStatus_ParentViewが頭上UIの追従先として参照できるようにする。
+- 生成した敵オブジェクトのTransformは`EnemyTransforms`として、生成した味方オブジェクトのTransformは`AllyTransforms`として公開し、EnemyStatus_ParentViewやDamagePopup_ParentViewなどがワールド座標を参照できるようにする。
 
 ## 各メソッドの解説
 
 ### Construct
-- `[Inject]`が付与されたpublicメソッド。`_allySlotPositions`/`_enemySlotPositions`の件数がviewModel.AllyCount/EnemyCountに対して不足していればエラーログを出して打ち切る。十分な件数があれば、味方分・敵分それぞれCreateNodeで仮オブジェクトを生成し(敵は`_enemyTransforms`にも追加)、最後にviewModel.NotifyIntroFinished()を呼ぶ。
+- `[Inject]`が付与されたpublicメソッド。`_allySlotPositions`/`_enemySlotPositions`の件数がviewModel.AllyCount/EnemyCountに対して不足していればエラーログを出して打ち切る。十分な件数があれば、味方分・敵分それぞれCreateNodeで仮オブジェクトを生成し(味方は`_allyTransforms`に、敵は`_enemyTransforms`に追加)、最後にviewModel.NotifyIntroFinished()を呼ぶ。
 - VContainerがこのMonoBehaviourをシーン上で解決する際、DIコンテナ構築時に1回だけ自動的に呼び出す。
 - 引数
   - viewModel: [BattleIntro_ViewModel](BattleIntro_ViewModel.md)(配置すべき味方/敵の人数AllyCount/EnemyCount、完了通知メソッドNotifyIntroFinishedを持つ)がDIされる
