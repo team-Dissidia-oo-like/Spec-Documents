@@ -30,9 +30,3 @@ defined_file: Assets/Project/Scripts/Battle/Views/EnemyStatus_ParentView.cs
 - Construct内のforeachループから、viewModel.Enemiesの要素数分繰り返し呼ばれる。
 - 引数
   - enemy: 生成するパネルに紐づける敵のCharacterStatus
-
-### GetChildViewTransform
-- public。引数のcharacter.PartyIndexに対応する`_childViews`の要素を取得し、そのRectTransformを返す。このRectTransformはLateUpdateで敵の頭上を毎フレーム追従しているため、ここの子として生成された要素は自動的に同じ動きに追従する。
-- DamagePopup_ParentViewが、敵が被弾したときにダメージポップアップの生成先(親Transform)を決めるために呼ぶ。
-- 引数
-  - character: ダメージを受けた敵のCharacterStatus

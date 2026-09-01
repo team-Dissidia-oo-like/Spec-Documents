@@ -8,7 +8,6 @@ defined_file: Assets/Project/Scripts/Battle/Views/AllyStatus_ParentView.cs
 ## 概要
 - AllyStatus_ViewModel.Alliesを元に、味方情報パネル(アイコン+HPバー)のプレハブを、Inspectorで設定したスロット座標(`_slotPositions`)に沿って初期化時に1回だけ生成するMonoBehaviour。
 - パーティ構成はバトル中不変のため、Turn_ParentViewのような動的な差し替え・シフトアニメーションは行わない。生成したパネルは[BattleIntro_ViewModel](BattleIntro_ViewModel.md).IsIntroFinishedがtrueになるまでCanvasGroup経由で非表示にしておき、戦闘開始演出の完了通知を受けて表示に切り替える。
-- ダメージポップアップ機能(DamagePopup_ParentView)が味方のステータスパネル座標を外部から引けるよう、生成済みAllyStatus_ChildViewをPartyIndex順に保持する`_childViews`フィールドとGetChildViewTransformを持つ。
 
 ## 各メソッドの解説
 
@@ -31,9 +30,3 @@ defined_file: Assets/Project/Scripts/Battle/Views/AllyStatus_ParentView.cs
 - 引数
   - ally: 生成するパネルに紐づける味方のCharacterStatus
   - position: Inspectorで設定された`_slotPositions[i]`(その味方の表示座標)
-
-### GetChildViewTransform
-- public。引数のcharacter.PartyIndexに対応する`_childViews`の要素を取得し、そのRectTransformを返す。`_childViews`はCreateNodeで生成したAllyStatus_ChildViewをPartyIndex順に保持するフィールド。
-- DamagePopup_ParentViewが、味方が被弾したときにダメージポップアップの生成先(親Transform)を決めるために呼ぶ。
-- 引数
-  - character: ダメージを受けた味方のCharacterStatus
