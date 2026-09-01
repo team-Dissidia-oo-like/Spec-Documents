@@ -7,7 +7,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/DamagePopup_ParentView.cs
 
 ## 概要
 - AbilityMotionState.OnHit/OnMotionFinishedを購読し、対象キャラクターごとにDamagePopup_Viewを生成するMonoBehaviour。
-- 表示位置は対象キャラクターのフィールド上のワールド座標([FieldCharacter_ParentView](FieldCharacter_ParentView.md)が保持する`AllyTransforms`/`EnemyTransforms`)を、生成する瞬間に1回だけスクリーン座標経由でCanvasのローカル座標に変換して決める。味方・敵いずれも同じ変換ロジックを使う(ステータスパネルの位置には依存しない)。
+- 表示位置は対象キャラクターのフィールド上のワールド座標([FieldCharacter_ParentView](FieldCharacter_ParentView.md)が保持する`AllyTransforms`/`EnemyTransforms`)を、生成する瞬間に1回だけ[WorldToCanvasUtility](WorldToCanvasUtility.md)でCanvasのローカル座標に変換して決める。味方・敵いずれも同じ変換ロジックを使う(ステータスパネルの位置には依存しない)。
 - ポップアップは`_displaySeconds`(既定1.2秒程度)で自壊する短命な表示のため、[EnemyStatus_ChildView](EnemyStatus_ChildView.md)のような`LateUpdate`での毎フレーム追従は行わない。生成時点の1回の変換で位置を固定し、その後キャラクターが動いてもポップアップは追従しない。
 - OnHitは1ヒットごとの対象別ダメージ内訳、OnMotionFinishedはそのモーション全体を通じた対象別合計ダメージを運ぶ。OnMotionFinished側はAttackCountが1(単発)の場合は表示しない仕様のため、直前のOnMotionRequestedで受け取ったヒット数を保持しておき判定に使う。
 - シーケンス上は、[AbilityMotionState](AbilityMotionState.md)と[FieldCharacter_ParentView](FieldCharacter_ParentView.md)を仲介し、「ダメージが発生した」というModelの通知を実際の画面上の数値表示に変換する部分を担う。詳細は[アビリティモーション再生とダメージ表示](../機能/アビリティモーション再生とダメージ表示.md)参照。
@@ -48,7 +48,7 @@ public class DamagePopup_ParentView : MonoBehaviour
   - totalByTarget: そのモーション全体を通じて対象ごとに与えた合計ダメージ一覧(AbilityHitTargetDamageのリスト)
 
 ### SpawnPopup
-- private。対象のTeamに応じて`_fieldCharacterParentView`のAllyTransforms/EnemyTransformsから対象のワールドTransformを取得し、`_worldCamera.WorldToScreenPoint(targetTransform.position + _headOffset)`でスクリーン座標に変換した上で、`RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRectTransform, screenPoint, null, out localPoint)`で`_canvasRectTransform`基準のローカル座標に変換する。`_damagePopupPrefab`を`_canvasRectTransform`の子としてInstantiateしてanchoredPositionにlocalPointを設定し、DamagePopup_View.Setupにダメージ数値を渡す。
+- private。対象のTeamに応じて`_fieldCharacterParentView`のAllyTransforms/EnemyTransformsから対象のワールドTransformを取得し、`WorldToCanvasUtility.Convert(targetTransform.position + _headOffset, _worldCamera, _canvasRectTransform)`で`_canvasRectTransform`基準のローカル座標に変換する。`_damagePopupPrefab`を`_canvasRectTransform`の子としてInstantiateしてanchoredPositionにlocalPointを設定し、DamagePopup_View.Setupにダメージ数値を渡す。
 - OnHit/OnMotionFinishedから、表示すべきダメージ1件ごとに呼ばれる。
 - 引数
   - target: ダメージを受けたCharacterStatus(味方・敵いずれもありうる)
