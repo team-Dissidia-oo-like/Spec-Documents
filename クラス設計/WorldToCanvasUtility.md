@@ -1,5 +1,5 @@
 ---
-tags: [Battle, View]
+tags: [Battle, View, Helper]
 defined_file: Assets/Project/Scripts/Battle/Views/WorldToCanvasUtility.cs
 ---
 
