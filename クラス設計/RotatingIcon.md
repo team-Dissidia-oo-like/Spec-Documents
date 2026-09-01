@@ -1,5 +1,5 @@
 ---
-tags: [Battle, View]
+tags: [Battle, View, 新API]
 defined_file: Assets/Project/Scripts/Battle/Views/ChildViews/RotatingIcon.cs
 ---
 
