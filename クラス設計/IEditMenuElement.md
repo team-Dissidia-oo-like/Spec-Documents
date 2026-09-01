@@ -1,5 +1,5 @@
 ---
-tags: [Edit, Model]
+tags: [Edit, Model, 基底インターフェース]
 defined_file: Assets/Project/Scripts/Edit/Model/Menue/IEditMenuElement.cs
 ---
 

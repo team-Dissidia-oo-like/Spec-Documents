@@ -1,5 +1,5 @@
 ---
-tags: [Edit, View]
+tags: [Edit, View, 派生クラス]
 defined_file: Assets/Project/Scripts/Edit/View/Menu/ChildViews/CharacterFrame_ChildView.cs
 ---
 

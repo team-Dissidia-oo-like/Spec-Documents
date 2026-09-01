@@ -1,5 +1,5 @@
 ---
-tags: [Edit, View]
+tags: [Edit, View, 基底クラス]
 defined_file: Assets/Project/Scripts/Edit/View/Menu/EditMenu_ChildView.cs
 ---
 
