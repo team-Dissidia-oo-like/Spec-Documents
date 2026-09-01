@@ -7,7 +7,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/ChildViews/EnemyStatus_ChildVi
 
 ## 概要
 - 敵情報パネルの1要素として、名前・アルファベットID画像・HPバーを初期化し、CurrentHpの変動に合わせてHP割合(%)のみを更新する(実数値は非開示の仕様のため表示しない)。
-- LateUpdateで、追従先(敵の3Dオブジェクト)のワールド座標をスクリーン座標経由でCanvasのローカル座標に変換し続けることで、頭上追従表示を実現する。
+- LateUpdateで、追従先(敵の3Dオブジェクト)のワールド座標を[WorldToCanvasUtility](WorldToCanvasUtility.md)でCanvasのローカル座標に変換し続けることで、頭上追従表示を実現する。
 - [EnemyStatus_ParentView](EnemyStatus_ParentView.md)が戦闘開始時に1回だけ生成・Setupし、戦闘開始演出完了後にSetTrackingTargetで追従先を割り当てられる末端の描画担当。
 
 ## 各メソッドの解説
@@ -34,7 +34,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/ChildViews/EnemyStatus_ChildVi
   - headOffset: EnemyStatus_ParentViewの`_headOffset`(敵オブジェクトのワールド座標からの頭上オフセット)
 
 ### LateUpdate
-- `_target`が設定されていれば、そのワールド座標(+`_headOffset`)をワールド→スクリーン→Canvasローカル座標の順に変換し、自身のanchoredPositionへ反映する。未設定の間は何もしない。
+- `_target`が設定されていれば、そのワールド座標(+`_headOffset`)を`WorldToCanvasUtility.Convert`でCanvasローカル座標に変換し、自身のanchoredPositionへ反映する。未設定の間は何もしない。
 - Unityのライフサイクルにより毎フレーム自動的に呼ばれる。
 - 引数
   - なし
