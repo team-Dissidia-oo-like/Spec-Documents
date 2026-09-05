@@ -12,7 +12,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Menu/BattleCursorSyste
 
 Left/Right入力でFocus(Ability/EnemyTarget)を切り替え、Fire入力時は`BattleMenuManager.Confirm`/`ConfirmAlly`へ現在のカーソル位置を渡す。Cancel入力は`BattleMenuManager.CancelAllySelect`へそのまま委譲する。入力([BattleInput](BattleInput.md))とメニュー状態([BattleMenuManager](BattleMenuManager.md))を仲介する、ViewModelに近い層を担う。
 
-No.127で、State A中(`IsSelectingAlly`がfalse)に限りQ/Eキーで敵ターゲットカーソルを直接動かせるショートカット([BattleInput](BattleInput.md).`OnEnemyTargetShortcutEvent`)を追加した。Focus(Ability/EnemyTargetのどちらを操作中か)の状態に関係なく常に敵ターゲットカーソルを動かせる、Left/Right・Up/Downとは独立した追加入力として実装している。
+No.127で、Q/Eキーで敵ターゲットカーソルを直接動かせるショートカット([BattleInput](BattleInput.md).`OnEnemyTargetShortcutEvent`)を追加した。Focus(Ability/EnemyTargetのどちらを操作中か)の状態に関係なく常に敵ターゲットカーソルを動かせる、Left/Right・Up/Downとは独立した追加入力として実装している。当初はState A中(`IsSelectingAlly`がfalse)に限定していたが、「ユーザーが入力可能な間はターゲットカーソルの表示・移動を常に有効にする」という方針に合わせ、No.132でState B中も含めこの制限を撤廃した。
 
 ## フィールド/プロパティ
 - `_battleMenuManager : BattleMenuManager` — コンストラクタで受け取る協働クラス。
@@ -41,8 +41,8 @@ No.127で、State A中(`IsSelectingAlly`がfalse)に限りQ/Eキーで敵ター�
 - 引数
   - なし
 
-### OnEnemyTargetShortcut(No.127で追加)
-- [BattleInput](BattleInput.md).`OnEnemyTargetShortcutEvent`を受けて呼ばれるprivateなハンドラ。State B中(`IsSelectingAlly`がtrue)は何もしない。State A中は、現在の`Focus`の値に関係なく`_enemyTargetCursorIndex`を`Clamp`で移動する。
+### OnEnemyTargetShortcut(No.127で追加、No.132でState B制限を撤廃)
+- [BattleInput](BattleInput.md).`OnEnemyTargetShortcutEvent`を受けて呼ばれるprivateなハンドラ。State A/Bいずれの状態でも、現在の`Focus`や`IsSelectingAlly`の値に関係なく`_enemyTargetCursorIndex`を`Clamp`で移動する(No.127時点ではState B中〔`IsSelectingAlly`がtrue〕は何もしない実装だったが、No.132でこの制限を撤廃した)。
 - コンストラクタで`battleInput.OnEnemyTargetShortcutEvent.Subscribe(OnEnemyTargetShortcut)`として登録され、Q/Eキー入力のたびに呼ばれる。
 - 引数
   - delta: `-1`(Qキー)または`+1`(Eキー)。
