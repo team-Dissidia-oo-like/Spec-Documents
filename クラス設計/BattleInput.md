@@ -12,6 +12,8 @@ Unity Input Systemの`PlayerInputActions`をラップし、Move(方向)・Fire�
 
 No.127で、敵ターゲットカーソルをQ/Eキーで直接動かすショートカット入力を追加した。Qキーで前(-1)、Eキーで次(+1)を表す`int`を`OnEnemyTargetShortcutEvent`として通知する。
 
+No.135(ポーズ画面)で、`Pause`ActionMap(Move/Confirm/Cancel)を追加した。`Battle`/`Pause`の2つのActionMapは`SetPaused`で排他的に切り替え、常にどちらか一方のみが有効になる。ポーズ中は`Battle`側の入力(Move/Fire/Cancel/EnemyTargetShortcut)が飛んでこなくなるため、[BattleCursorSystem](BattleCursorSystem.md)側に「ポーズ中かどうか」の判定を追加する必要が無い。詳細は[ポーズ画面](../機能/ポーズ画面.md)参照。
+
 `IDisposable`を実装し、Dispose時にコールバック解除と`PlayerInputActions`の破棄(Edit Modeテスト時は破棄せず参照をnullにするだけ)を行う。
 
 ## フィールド/プロパティ
@@ -20,12 +22,15 @@ No.127で、敵ターゲットカーソルをQ/Eキーで直接動かすショ�
 - `_onFire : Subject<Unit>`(公開名`OnFireEvent`) — 確定入力。
 - `_onCancel : Subject<Unit>`(公開名`OnCancelEvent`) — キャンセル入力。
 - `_onEnemyTargetShortcut : Subject<int>`(公開名`OnEnemyTargetShortcutEvent`) — 敵ターゲットカーソルショートカット入力。Qキーで`-1`、Eキーで`+1`を通知する。
+- `_onPauseMove : Subject<int>`(公開名`OnPauseMoveEvent`、No.135で追加) — `Pause`ActionMapのMove入力。上`-1`/下`+1`を通知する。
+- `_onPauseConfirm : Subject<Unit>`(公開名`OnPauseConfirmEvent`、No.135で追加) — `Pause`ActionMapの確定入力。
+- `_onPauseCancel : Subject<Unit>`(公開名`OnPauseCancelEvent`、No.135で追加) — `Pause`ActionMapのキャンセル入力(Escキーでのポーズ再開に使う)。
 - `_disposables : CompositeDisposable` — 上記R3オブジェクトのまとめ役。
 
 ## 各メソッドの解説
 
 ### コンストラクタ
-- `PlayerInputActions`をインスタンス化し、Move(performed/canceled)/Fire(performed)/Cancel(performed)/`EnemyTargetPrev`・`EnemyTargetNext`(Q/Eキーにそれぞれ割り当てたButton Action、performed)の各コールバックを登録してから`Enable()`する。
+- `PlayerInputActions`をインスタンス化し、Move(performed/canceled)/Fire(performed)/Cancel(performed)/`EnemyTargetPrev`・`EnemyTargetNext`(Q/Eキーにそれぞれ割り当てたButton Action、performed)、および`Pause`ActionMapのMove/Confirm/Cancel(いずれもperformed、No.135で追加)の各コールバックを登録してから`Enable()`する。`Enable()`は`PlayerInputActions`アセット全体(`Battle`/`Pause`両ActionMap)を対象にするため、コンストラクタの最後で改めて`_inputActions.Pause.Disable()`を呼び、初期状態は`Battle`のみ有効にする。
 
 ### OnMove
 - Move入力(performed/canceled)を受け取り、`context.ReadValue<Vector2>()`のx/y符号からUp/Down/Left/Rightそれぞれの真偽値を算出して`_moveValue`の中身(Dictionary)を書き換えるprivateなコールバック。`ForceNotify()`で辞書の中身書き換えを購読者に通知する。
@@ -45,11 +50,19 @@ No.127で、敵ターゲットカーソルをQ/Eキーで直接動かすショ�
 - 引数
   - context: Input Systemから渡されるコールバックコンテキスト(値は使用せず、呼ばれたこと自体をイベントとして流すのみ)。
 
+### SetPaused(No.135で追加)
+- `isPaused`が`true`なら`_inputActions.Battle.Disable()`→`_inputActions.Pause.Enable()`の順に、`false`なら`_inputActions.Pause.Disable()`→`_inputActions.Battle.Enable()`の順に呼び、2つのActionMapを排他的に切り替える。
+- [BattlePauseState](BattlePauseState.md).`Pause`/`Resume`から呼ばれる。
+- 引数
+  - isPaused: `Battle`ActionMapを無効化し`Pause`ActionMapを有効化するなら`true`、逆なら`false`。
+
 ### Dispose
-- 登録した各コールバックを解除し、`PlayerInputActions`をDisable/Disposeする(`Application.isPlaying`が`false`の場合はEdit Modeテスト等での安全のためDisposeせず参照をnullにするだけ)。`_moveValue`/`_onFire`/`_onCancel`/`_onEnemyTargetShortcut`も`CompositeDisposable`経由でまとめて破棄する。
+- 登録した各コールバックを解除し、`PlayerInputActions`をDisable/Disposeする(`Application.isPlaying`が`false`の場合はEdit Modeテスト等での安全のためDisposeせず参照をnullにするだけ)。`_moveValue`/`_onFire`/`_onCancel`/`_onEnemyTargetShortcut`/`_onPauseMove`/`_onPauseConfirm`/`_onPauseCancel`も`CompositeDisposable`経由でまとめて破棄する。
 - `BattleInput`を保持するDIコンテナ(VContainerのLifetimeScope破棄時など)、またはこれを直接管理するオブジェクトの破棄時に呼ばれる想定。
 - 引数
   - なし
 
 ## 協働クラス
 - [BattleCursorSystem](BattleCursorSystem.md) — `MoveValue`/`OnFireEvent`/`OnCancelEvent`/`OnEnemyTargetShortcutEvent`の唯一の購読元。
+- [BattlePauseCursorSystem](BattlePauseCursorSystem.md)(No.135で追加) — `OnCancelEvent`/`OnPauseMoveEvent`/`OnPauseConfirmEvent`/`OnPauseCancelEvent`の購読元。
+- [BattlePauseState](BattlePauseState.md)(No.135で追加) — `SetPaused`の唯一の呼び出し元。
