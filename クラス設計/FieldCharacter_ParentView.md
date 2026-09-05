@@ -7,7 +7,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/FieldCharacter_ParentView.cs
 
 ## 概要
 - 戦闘開始時、味方/敵の仮オブジェクトをInspectorで設定した座標(`_allySlotPositions`/`_enemySlotPositions`)にInstantiateするだけの簡易MonoBehaviour。出現演出そのもの(アニメーション)は未実装で、配置が終わり次第即座に完了を通知する。
-- 生成した敵オブジェクトのTransformは`EnemyTransforms`として公開し、EnemyStatus_ParentViewが頭上UIの追従先として参照する。また、CharacterStatusから対応する配置済みTransformを解決する`TryGetTransform`を公開し、DamagePopup_ParentViewがダメージポップアップの表示位置解決に使う(味方・敵いずれのCharacterStatusでも解決できる)。
+- 生成した敵オブジェクトのTransformは`EnemyTransforms`として公開し、EnemyStatus_ParentViewが頭上UIの追従先として参照する。また、CharacterStatusから対応する配置済みTransformを解決する`TryGetTransform`を公開し、DamagePopup_ParentViewがダメージポップアップの表示位置解決に、[BattleMenu_ParentView](BattleMenu_ParentView.md)がターゲットカーソルの追従先解決に使う(いずれも味方・敵いずれのCharacterStatusでも解決できる。No.130でBattleMenu_ParentViewからの利用を追加)。
 
 ## 各メソッドの解説
 
@@ -26,7 +26,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/FieldCharacter_ParentView.cs
 
 ### TryGetTransform
 - public。引数のcharacter.Teamに応じて`_enemyTransforms`/`_allyTransforms`のどちらを見るかを決め、character.PartyIndexに対応する要素があればtransformへ出力してtrueを返す。範囲外ならfalseを返す(`FieldCharacter_ParentView.cs:96-107`)。
-- OnMotionRequested(行為者のTransform解決)、およびDamagePopup_ParentView.SpawnPopup(被弾したキャラクターのTransform解決)の両方から呼ばれる。
+- OnMotionRequested(行為者のTransform解決)、DamagePopup_ParentView.SpawnPopup(被弾したキャラクターのTransform解決)、[BattleMenu_ParentView](BattleMenu_ParentView.md).UpdateEnemyTargetCursor(選択中の敵ターゲットのTransform解決、No.130で追加)から呼ばれる。
 - 引数
   - character: Transformを解決したいCharacterStatus(味方・敵いずれも可)
 
