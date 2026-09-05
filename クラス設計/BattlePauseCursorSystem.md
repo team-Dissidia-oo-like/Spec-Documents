@@ -19,15 +19,15 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Pause/BattlePauseCurso
 
 ### コンストラクタ
 - `battleInput.OnCancelEvent`を購読し、`!battleMenuManager.IsSelectingAlly.CurrentValue`のときのみ`battlePauseState.Pause()`を呼ぶ。
-- `battleInput.OnPauseCancelEvent`を購読し、`battlePauseState.Resume()`を呼ぶ(ポーズ中、Escキーで直接「戻る」相当の再開を行うショートカット)。
+- `battleInput.OnPauseCancelEvent`を購読し、`battlePauseMenuManager.Cancel()`へ委譲する(レビュー指摘により、直接`battlePauseState.Resume()`は呼ばなくなった。RetireConfirm画面中のEscはMainへ戻るだけで再開しないため、状態を持つ`BattlePauseMenuManager`側に判断を委ねる)。
 - `battleInput.OnPauseMoveEvent`を購読し、`battlePauseMenuManager.MoveCursor(delta)`へ委譲する。
 - `battleInput.OnPauseConfirmEvent`を購読し、`battlePauseMenuManager.Confirm()`へ委譲する。
 - VContainerによるDI解決時に、`BattlePauseCursorSystem`がコンストラクタインジェクションされるタイミングで1回だけ呼ばれる。
 - 引数
   - battleInput: [BattleInput](BattleInput.md)(ポーズ関連の入力イベントの供給元)がDIされる。
   - battleMenuManager: [BattleMenuManager](BattleMenuManager.md)(`IsSelectingAlly`の参照元。味方ターゲット選択中はポーズを開始しない判定に使う)がDIされる。
-  - battlePauseState: [BattlePauseState](BattlePauseState.md)(`Pause`/`Resume`の呼び出し先)がDIされる。
-  - battlePauseMenuManager: [BattlePauseMenuManager](BattlePauseMenuManager.md)(`MoveCursor`/`Confirm`の呼び出し先)がDIされる。
+  - battlePauseState: [BattlePauseState](BattlePauseState.md)(`Pause`の呼び出し先)がDIされる。
+  - battlePauseMenuManager: [BattlePauseMenuManager](BattlePauseMenuManager.md)(`MoveCursor`/`Confirm`/`Cancel`の呼び出し先)がDIされる。
 
 ## 用途
 - 戦闘中、Escキー押下から一時停止の開始・ポーズメニューの操作・再開までの入力経路全体を担う。
@@ -35,5 +35,5 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Pause/BattlePauseCurso
 ## 協働クラス
 - [BattleInput](BattleInput.md) — 入力イベント(Cancel/ポーズ用Move/Confirm/Cancel)の供給元。
 - [BattleMenuManager](BattleMenuManager.md) — `IsSelectingAlly`の参照元(ポーズ開始条件の判定)。
-- [BattlePauseState](BattlePauseState.md) — `Pause`/`Resume`の呼び出し先。
-- [BattlePauseMenuManager](BattlePauseMenuManager.md) — `MoveCursor`/`Confirm`の呼び出し先。
+- [BattlePauseState](BattlePauseState.md) — `Pause`の呼び出し先。
+- [BattlePauseMenuManager](BattlePauseMenuManager.md) — `MoveCursor`/`Confirm`/`Cancel`の呼び出し先。
