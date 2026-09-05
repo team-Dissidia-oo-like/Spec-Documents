@@ -25,7 +25,7 @@ No.127で、敵ターゲットカーソルをQ/Eキーで直接動かすショ�
 ## 各メソッドの解説
 
 ### コンストラクタ
-- `PlayerInputActions`をインスタンス化し、Move(performed/canceled)/Fire(performed)/Cancel(performed)/敵ターゲットショートカット(Q/EそれぞれのAction、performed)の各コールバックを登録してから`Enable()`する。
+- `PlayerInputActions`をインスタンス化し、Move(performed/canceled)/Fire(performed)/Cancel(performed)/`EnemyTargetPrev`・`EnemyTargetNext`(Q/Eキーにそれぞれ割り当てたButton Action、performed)の各コールバックを登録してから`Enable()`する。
 
 ### OnMove
 - Move入力(performed/canceled)を受け取り、`context.ReadValue<Vector2>()`のx/y符号からUp/Down/Left/Rightそれぞれの真偽値を算出して`_moveValue`の中身(Dictionary)を書き換えるprivateなコールバック。`ForceNotify()`で辞書の中身書き換えを購読者に通知する。
@@ -39,14 +39,14 @@ No.127で、敵ターゲットカーソルをQ/Eキーで直接動かすショ�
 - 引数
   - context: Input Systemから渡されるコールバックコンテキスト(値は使用せず、呼ばれたこと自体をイベントとして流すのみ)。
 
-### OnEnemyTargetShortcut
-- Q/Eそれぞれの入力Actionに登録された、薄いprivateコールバック。`_onEnemyTargetShortcut.OnNext(delta)`を発火する(Qキーは`-1`、Eキーは`+1`を固定で渡す)。
-- コンストラクタで`_inputActions.Battle`の敵ターゲットショートカット用Action(Q/Eそれぞれ)の`performed`に登録され、対応するキー入力時にInput Systemから自動的に呼ばれる。
+### OnEnemyTargetPrev / OnEnemyTargetNext
+- `EnemyTargetPrev`(Qキー)/`EnemyTargetNext`(Eキー)それぞれに登録された、薄いprivateコールバック。`_onEnemyTargetShortcut.OnNext(delta)`を発火する(`OnEnemyTargetPrev`は`-1`、`OnEnemyTargetNext`は`+1`を固定で渡す)。
+- コンストラクタで`_inputActions.Battle.EnemyTargetPrev.performed`/`EnemyTargetNext.performed`にそれぞれ登録され、対応するキー入力時にInput Systemから自動的に呼ばれる。
 - 引数
-  - context: Input Systemから渡されるコールバックコンテキスト(値は使用せず、どちらのキーに登録されたコールバックかで`delta`を決める)。
+  - context: Input Systemから渡されるコールバックコンテキスト(値は使用せず、呼ばれたこと自体をイベントとして流すのみ)。
 
 ### Dispose
-- 登録した各コールバックを解除し、`PlayerInputActions`をDisable/Disposeする(`Application.isPlaying`が`false`の場合はEdit Modeテスト等での安全のためDisposeせず参照をnullにするだけ)。`_moveValue`/`_onFire`/`_onCancel`も`CompositeDisposable`経由でまとめて破棄する。
+- 登録した各コールバックを解除し、`PlayerInputActions`をDisable/Disposeする(`Application.isPlaying`が`false`の場合はEdit Modeテスト等での安全のためDisposeせず参照をnullにするだけ)。`_moveValue`/`_onFire`/`_onCancel`/`_onEnemyTargetShortcut`も`CompositeDisposable`経由でまとめて破棄する。
 - `BattleInput`を保持するDIコンテナ(VContainerのLifetimeScope破棄時など)、またはこれを直接管理するオブジェクトの破棄時に呼ばれる想定。
 - 引数
   - なし
