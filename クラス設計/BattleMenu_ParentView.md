@@ -10,7 +10,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/BattleMenu_ParentView.cs
 
 非表示演出では、選択されたアビリティだけその場に残ってから一定時間後にスライドアウトし、それ以外は即座にスライドアウトする。選択状態(`SetSelected`)の一元管理、カーソル位置(`Focus`/`AbilityCursorIndex`)に応じたハイライト更新も担う。
 
-No.130で、ターゲットカーソル(単一の[Target_ChildView](Target_ChildView.md)インスタンス)を[FieldCharacter_ParentView](FieldCharacter_ParentView.md)経由で選択中の敵オブジェクトに追従させる処理を追加した。アビリティリストが非表示の間、および`IsSelectingAlly`(アビリティ使用対象(味方)選択中)の間はターゲットカーソルも非表示にする。味方ターゲット選択(SingleAlly)自体に対応する表示は今回未実装。
+No.130で、ターゲットカーソル([Target_ChildView](Target_ChildView.md)を1つだけInstantiate/Destroyする)を[FieldCharacter_ParentView](FieldCharacter_ParentView.md)経由で選択中の敵オブジェクトの位置に重ねて表示する処理を追加した。アビリティリストの表示/非表示(Instantiate/Destroy)と同じタイミングでカーソルもInstantiate/Destroyし、選択(`EnemyTargetCursorIndex`)が変わるたびに新しい座標へ`MoveTo`で位置合わせし直す(継続追従はしない)。`IsSelectingAlly`(アビリティ使用対象(味方)選択中)の間はカーソルを非表示にする。味方ターゲット選択(SingleAlly)自体に対応する表示は今回未実装。
 
 ## フィールド/プロパティ
 - `_abilityListRoot : Transform` — 生成した各パネルの親。
@@ -22,10 +22,11 @@ No.130で、ターゲットカーソル(単一の[Target_ChildView](Target_Child
 - `_viewModel : BattleMenu_ViewModel` — `Construct`でDI注入される協働クラス。
 - `_abilityInstances : List<AbilitySelect_ChildView>` — 現在表示中のインスタンス一覧。
 - `_fieldCharacterParentView : FieldCharacter_ParentView`(No.130で追加) — `Construct`でDI注入される協働クラス。選択中の敵ターゲットに対応するTransformの解決に使う。
-- `_enemyTargetCursor : Target_ChildView`(No.130で追加) — シーンにあらかじめ配置された単一のターゲットカーソルインスタンス(Inspectorで割り当て)。候補ごとに複数生成するのではなく、選択中の1体分だけを表す。
-- `_canvasRectTransform : RectTransform`(No.130で追加) — ターゲットカーソルの位置計算に使うCanvasのRectTransform。
+- `_enemyTargetCursorPrefab : GameObject`(No.130で追加) — `Target_ChildView`をアタッチしたターゲットカーソル用プレハブ(アイコン・名前は使わないため、`_cursorRoot`のみを持つ構成でよい)。
+- `_canvasRectTransform : RectTransform`(No.130で追加) — ターゲットカーソルのInstantiate先・位置計算に使うCanvasのRectTransform。
 - `_worldCamera : Camera`(No.130で追加) — ワールド→スクリーン座標変換に使うカメラ。
 - `_enemyTargetHeadOffset : Vector3`(No.130で追加) — 敵オブジェクトのワールド座標からのオフセット(カーソルを重ねる高さの調整用)。
+- `_enemyTargetCursorInstance : Target_ChildView`(No.130で追加) — 現在生成中のターゲットカーソルインスタンス。アビリティリスト非表示中は`null`。
 
 ## 各メソッドの解説
 
@@ -49,20 +50,20 @@ No.130で、ターゲットカーソル(単一の[Target_ChildView](Target_Child
   - elements: [BattleMenu_ViewModel](BattleMenu_ViewModel.md).`AbilitySelectElements`の最新値(表示すべきアビリティ選択肢のリスト。0件のときは非表示を意味する)。
 
 ### ShowAbilityElements
-- private。`elements`分だけ`CreateAbilityChildView`でパネルを生成し、各パネルを本来位置+`_slideOffset`から`DOAnchorPos`で本来位置へスライドインさせる`DOTween.Sequence`を組み立てる。完了後に`UpdateSelection`を呼ぶ。No.130で、完了後に`UpdateEnemyTargetCursor`も呼びターゲットカーソルを表示させる。
+- private。`elements`分だけ`CreateAbilityChildView`でパネルを生成し、各パネルを本来位置+`_slideOffset`から`DOAnchorPos`で本来位置へスライドインさせる`DOTween.Sequence`を組み立てる。完了後に`UpdateSelection`を呼ぶ。No.130で、完了後に`_enemyTargetCursorPrefab`を`_canvasRectTransform`配下にInstantiateして`_enemyTargetCursorInstance`に保持し、`SetSelected(true)`を呼んでから`UpdateEnemyTargetCursor`で初期位置に合わせる処理を追加した。
 - `UpdateAbilityElements`から、`_abilityInstances`が空の状態で`elements`が1件以上来たときに呼ばれる。
 - 引数
   - elements: 新規に表示するアビリティ選択肢のリスト。
 
 ### HideAbilityElements
-- private。`_abilityInstances`を退避してクリアし、`viewModel.LastConfirmedAbility`と同一のインスタンスがあれば選択済みとみなして`NotifyAbilityMenuHidden(false)`を呼ぶ。各インスタンスについて選択済みか否かで`SetSelected`し、`HideInstance`で退場させる。No.130で、`_enemyTargetCursor.gameObject.SetActive(false)`を呼びターゲットカーソルも非表示にする処理を追加した。
+- private。`_abilityInstances`を退避してクリアし、`viewModel.LastConfirmedAbility`と同一のインスタンスがあれば選択済みとみなして`NotifyAbilityMenuHidden(false)`を呼ぶ。各インスタンスについて選択済みか否かで`SetSelected`し、`HideInstance`で退場させる。No.130で、`_enemyTargetCursorInstance`が存在すれば`Destroy`して`null`に戻す処理を追加した(アビリティリストのようなスライドアウト演出はせず即座に破棄する)。
 - `UpdateAbilityElements`から、`elements`が0件になったときに呼ばれる。
 - 引数
   - なし(`_viewModel.LastConfirmedAbility`と`_abilityInstances`を直接参照する)。
 
 ### UpdateEnemyTargetCursor(No.130で追加)
-- private。`_abilityInstances`が空(アビリティリスト非表示中)、または`viewModel.IsSelectingAlly.CurrentValue`がtrue(アビリティ使用対象(味方)選択中)の場合は`_enemyTargetCursor.gameObject.SetActive(false)`して終了する。
-- それ以外の場合、`viewModel.EnemyTargetSelectElements.CurrentValue`から`viewModel.EnemyTargetCursorIndex.CurrentValue`と`Index`が一致する要素を検索し、対応する`Target`(選択中の敵の`CharacterStatus`)を取得する。`_fieldCharacterParentView.TryGetTransform(target, out var transform)`が失敗した場合はエラーログを出し`SetActive(false)`にする。成功した場合は`_enemyTargetCursor.gameObject.SetActive(true)`にした上で`_enemyTargetCursor.SetSelected(true)`・`SetTrackingTarget(transform, _canvasRectTransform, _worldCamera, _enemyTargetHeadOffset)`を呼ぶ。
+- private。`_enemyTargetCursorInstance`が`null`(アビリティリスト非表示中でまだ生成されていない)なら何もせず終了する。`viewModel.IsSelectingAlly.CurrentValue`がtrue(アビリティ使用対象(味方)選択中)の場合は`_enemyTargetCursorInstance.gameObject.SetActive(false)`にして終了する。
+- それ以外の場合、`_enemyTargetCursorInstance.gameObject.SetActive(true)`にした上で、`viewModel.EnemyTargetSelectElements.CurrentValue`から`viewModel.EnemyTargetCursorIndex.CurrentValue`と`Index`が一致する要素を検索し、対応する`Target`(選択中の敵の`CharacterStatus`)を取得する。`_fieldCharacterParentView.TryGetTransform(target, out var transform)`が失敗した場合はエラーログを出して終了する。成功した場合は`_enemyTargetCursorInstance.MoveTo(transform.position + _enemyTargetHeadOffset, _worldCamera, _canvasRectTransform)`を呼び、選択が変わった瞬間だけ位置を更新する(継続的な追従はしない)。
 - `Construct`内で購読した`viewModel.EnemyTargetSelectElements`/`EnemyTargetCursorIndex`/`IsSelectingAlly`のいずれかが変化するたび、および`ShowAbilityElements`完了後に呼ばれる。
 - 引数
   - なし(`_viewModel`の現在値と`_fieldCharacterParentView`を直接参照する)。
@@ -86,4 +87,4 @@ No.130で、ターゲットカーソル(単一の[Target_ChildView](Target_Child
 - [BattleMenu_ViewModel](BattleMenu_ViewModel.md) — 表示元データ(`AbilitySelectElements`/`EnemyTargetSelectElements`/`Focus`/`AbilityCursorIndex`/`EnemyTargetCursorIndex`/`IsSelectingAlly`/`LastConfirmedAbility`)の供給元。
 - [AbilitySelect_ChildView](AbilitySelect_ChildView.md) — 生成・`Setup`/`SetSelected`呼び出し対象。
 - [FieldCharacter_ParentView](FieldCharacter_ParentView.md)(No.130で追加) — 選択中の敵ターゲットに対応するTransformの解決元(`TryGetTransform`)。
-- [Target_ChildView](Target_ChildView.md)(No.130で追加) — ターゲットカーソルの表示・追従先設定(`SetSelected`/`SetTrackingTarget`)呼び出し対象。
+- [Target_ChildView](Target_ChildView.md)(No.130で追加) — 生成・`SetSelected`/`MoveTo`呼び出し対象。
