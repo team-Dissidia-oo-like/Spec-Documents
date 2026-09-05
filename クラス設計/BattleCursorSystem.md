@@ -12,6 +12,8 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Menu/BattleCursorSyste
 
 Left/Right入力でFocus(Ability/EnemyTarget)を切り替え、Fire入力時は`BattleMenuManager.Confirm`/`ConfirmAlly`へ現在のカーソル位置を渡す。Cancel入力は`BattleMenuManager.CancelAllySelect`へそのまま委譲する。入力([BattleInput](BattleInput.md))とメニュー状態([BattleMenuManager](BattleMenuManager.md))を仲介する、ViewModelに近い層を担う。
 
+No.127で、State A中(`IsSelectingAlly`がfalse)に限りQ/Eキーで敵ターゲットカーソルを直接動かせるショートカット([BattleInput](BattleInput.md).`OnEnemyTargetShortcutEvent`)を追加した。Focus(Ability/EnemyTargetのどちらを操作中か)の状態に関係なく常に敵ターゲットカーソルを動かせる、Left/Right・Up/Downとは独立した追加入力として実装している。
+
 ## フィールド/プロパティ
 - `_battleMenuManager : BattleMenuManager` — コンストラクタで受け取る協働クラス。
 - `_focus : ReactiveProperty<BattleMenuFocus>`(公開名`Focus`) — State A中、Ability/EnemyTargetのどちらを操作中か。
@@ -23,7 +25,7 @@ Left/Right入力でFocus(Ability/EnemyTarget)を切り替え、Fire入力時は`
 ### コンストラクタ
 - `battleMenuManager.AbilitySelectElements`/`EnemyTargetSelectElements`/`AllyTargetSelectElements`をそれぞれ購読し、件数変化のたび対応する`MaxIndex`を更新してカーソルを0に戻す。
 - `battleMenuManager.IsSelectingAlly`を購読し、State Bから戻った(`false`になった)際にFocusを毎回`Ability`から始めるようリセットする。
-- `battleInput.MoveValue`/`OnFireEvent`/`OnCancelEvent`を購読し、それぞれ`OnMove`/`OnFire`/`battleMenuManager.CancelAllySelect`へ委譲する。
+- `battleInput.MoveValue`/`OnFireEvent`/`OnCancelEvent`/`OnEnemyTargetShortcutEvent`を購読し、それぞれ`OnMove`/`OnFire`/`battleMenuManager.CancelAllySelect`/`OnEnemyTargetShortcut`へ委譲する(`OnEnemyTargetShortcutEvent`の購読はNo.127で追加)。
 
 ### OnMove
 - [BattleInput](BattleInput.md).`MoveValue`の変化を受けて呼ばれるprivateなハンドラ。
@@ -39,9 +41,15 @@ Left/Right入力でFocus(Ability/EnemyTarget)を切り替え、Fire入力時は`
 - 引数
   - なし
 
+### OnEnemyTargetShortcut(No.127で追加)
+- [BattleInput](BattleInput.md).`OnEnemyTargetShortcutEvent`を受けて呼ばれるprivateなハンドラ。State B中(`IsSelectingAlly`がtrue)は何もしない。State A中は、現在の`Focus`の値に関係なく`_enemyTargetCursorIndex`を`Clamp`で移動する。
+- コンストラクタで`battleInput.OnEnemyTargetShortcutEvent.Subscribe(OnEnemyTargetShortcut)`として登録され、Q/Eキー入力のたびに呼ばれる。
+- 引数
+  - delta: `-1`(Qキー)または`+1`(Eキー)。
+
 ### Clamp
 - 現在のカーソル位置に`delta`(-1/0/1)を加算し、0〜`maxIndex`の範囲に収めるstaticなprivateヘルパー。`maxIndex`が負(リストが空)の場合は加算せず現在値をそのまま返す。
-- `OnMove`内で、アビリティ/敵ターゲット/味方ターゲットいずれかのカーソルインデックスを更新する際に呼ばれる。
+- `OnMove`内で、アビリティ/敵ターゲット/味方ターゲットいずれかのカーソルインデックスを更新する際に呼ばれる。`OnEnemyTargetShortcut`(No.127で追加)からも、敵ターゲットカーソルの更新に使われる。
 - 引数
   - current: 更新前のカーソルインデックス。
   - delta: 1入力あたりの移動量(Up入力で-1、Down入力で1、それ以外で0)。
