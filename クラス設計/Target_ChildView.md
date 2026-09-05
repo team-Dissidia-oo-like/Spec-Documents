@@ -32,7 +32,7 @@ No.130で、[BattleMenu_ParentView](BattleMenu_ParentView.md)から敵ターゲ�
 
 ### SetSelected
 - `isSelected`に応じて`_cursorRoot`(回転カーソル)の表示/非表示を切り替える。
-- No.130では、[BattleMenu_ParentView](BattleMenu_ParentView.md)がインスタンス生成直後に`true`を渡して呼ぶ。
+- No.130では、[BattleMenu_ParentView](BattleMenu_ParentView.md)がターゲットカーソルを表示状態にする際に`true`を渡して呼ぶ。
 - 引数
   - isSelected: そのインスタンスが選択中かどうかを示す真偽値。
 
@@ -48,5 +48,5 @@ No.130で、[BattleMenu_ParentView](BattleMenu_ParentView.md)から敵ターゲ�
 - [TargetSelectElement](TargetSelectElement.md) — `Setup`で受け取るデータの型。
 - [RotatingIcon](RotatingIcon.md) — `_cursorRoot`配下のカーソル演出コンポーネント。回転自体はこちらが独立して毎フレーム行う。
 - [BattleMenuManager](BattleMenuManager.md) — 表示元データ(`EnemyTargetSelectElements`/`AllyTargetSelectElements`)の供給元。
-- [BattleMenu_ParentView](BattleMenu_ParentView.md)(No.130で追加) — 生成・`SetSelected`/`MoveTo`の呼び出し元。
+- [BattleMenu_ParentView](BattleMenu_ParentView.md)(No.130で追加) — Inspectorで割り当てたシーン上の単一インスタンスに対する`SetActive`/`SetSelected`/`MoveTo`の呼び出し元。
 - [WorldToCanvasUtility](WorldToCanvasUtility.md)(No.130で追加) — `MoveTo`内でのワールド→Canvas座標変換に使う。
