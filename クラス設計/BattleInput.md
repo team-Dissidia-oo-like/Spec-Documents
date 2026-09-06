@@ -50,6 +50,18 @@ No.135(ポーズ画面)で、`Pause`ActionMap(Move/Confirm/Cancel)を追加し�
 - 引数
   - context: Input Systemから渡されるコールバックコンテキスト(値は使用せず、呼ばれたこと自体をイベントとして流すのみ)。
 
+### OnPauseMove(No.139で追加)
+- `Pause`ActionMapのMove入力(performed)を受け取り、`context.ReadValue<Vector2>()`の`y`符号のみを見て上`-1`/下`+1`を`_onPauseMove.OnNext`で発行するprivateなコールバック。`x`(左右)は判定に使わない。`Pause`ActionMap側のMoveバインドも上下(`<Keyboard>/w`/`<Keyboard>/s`)のみとし、当初あった左右バインド(`a`/`d`)はレビュー指摘により削除した。
+- コンストラクタで`_inputActions.Pause.Move.performed`に登録され、`Pause`ActionMapが有効な間(一時停止中)の入力デバイス状態変化時に自動的に呼ばれる。
+- 引数
+  - context: Input Systemから渡されるコールバックコンテキスト。`ReadValue<Vector2>()`で入力ベクトルを取得するのに使う。
+
+### OnPauseConfirm / OnPauseCancel(No.139で追加)
+- それぞれ`_onPauseConfirm.OnNext(Unit.Default)`/`_onPauseCancel.OnNext(Unit.Default)`を発火するだけの薄いprivateコールバック。
+- コンストラクタで`_inputActions.Pause.Confirm.performed`/`Cancel.performed`に登録され、対応するボタン入力(Enter/Esc)時にInput Systemから自動的に呼ばれる。
+- 引数
+  - context: Input Systemから渡されるコールバックコンテキスト(値は使用せず、呼ばれたこと自体をイベントとして流すのみ)。
+
 ### SetPaused(No.135で追加)
 - `isPaused`が`true`なら`_inputActions.Battle.Disable()`→`_inputActions.Pause.Enable()`の順に、`false`なら`_inputActions.Pause.Disable()`→`_inputActions.Battle.Enable()`の順に呼び、2つのActionMapを排他的に切り替える。
 - [BattlePauseState](BattlePauseState.md).`Pause`/`Resume`から呼ばれる。

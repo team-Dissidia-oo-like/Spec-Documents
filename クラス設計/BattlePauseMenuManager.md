@@ -22,7 +22,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Pause/BattlePauseMenuM
 ## 各メソッドの解説
 
 ### コンストラクタ
-- `battlePauseState`/`battleRetireService`をフィールドに保持し、`battlePauseState.IsPaused`を購読して`true`になるたび`_state.Value`を`Main`、`_cursorIndex.Value`を`1`にリセットする。
+- `battlePauseState`/`battleRetireService`をフィールドに保持し、`battlePauseState.IsPaused`を購読して`true`になるたび`_state.Value`を`Main`、`_cursorIndex.Value`を`1`にリセットする。直前の状態が既に`Main`/`1`だった場合、`ReactiveProperty`は値が変化しないと購読先に通知しないため、`_state.ForceNotify()`/`_cursorIndex.ForceNotify()`をあわせて呼ぶ(`BattleInput.OnMove`のDictionary更新と同種の理由。実機検証で、これが無いと一時停止開始時にメニューが表示されない不具合が見つかったため追加。No.139)。
 - VContainerによるDI解決時に、`BattlePauseMenuManager`がコンストラクタインジェクションされるタイミングで1回だけ呼ばれる。
 - 引数
   - battlePauseState: [BattlePauseState](BattlePauseState.md)(`IsPaused`の購読元、Mainで「戻る」確定時・`Cancel`時の`Resume`呼び出し先)がDIされる。
