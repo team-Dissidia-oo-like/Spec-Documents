@@ -14,6 +14,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Timeline/Turn/TurnOrde
 - 各キャラクターについて、閾値到達までに必要な「ティック数」を`TicksToThreshold(speed, gauge) = (100 - gauge) / speed`(ゲージが既に100以上なら0)で算出し、その最小値を持つキャラクターを行動者として選ぶ。
 - 同着(ティック数が完全に等しい)の場合は`Speed`が高い方を優先する(`TurnOrderCalculator.cs:95`の`isTieButHigherSpeed`)。
 - 行動者が決まったら、**全キャラクター**のゲージを`gauges[i] += characters[i].Speed * minTicks`で一律に進める(`TurnOrderCalculator.cs:103-107`)。行動者だけでなく全員のゲージがこのティック数分だけ進む点が、単純な「一番速いキャラのゲージを100にする」実装との違い。
+- [`CharacterStatus`](CharacterStatus.md).`IsAlive == false`(戦闘不能)のキャラクターは行動者選出の候補から除外する([#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0)で追加)。ゲージ自体は生死に関わらず全キャラクター分を進める(除外するのは「行動者として選ばれるかどうか」のみ)。`Simulate`/`Advance`のどちらもこのメソッドを経由するため、ルックアヘッド表示・実際の行動順選出の両方に一律で反映される。呼び出し元([BattleLoop](BattleLoop.md).`TryGetResult`)が両陣営とも全滅していないことをターン進行前に必ず確認しているため、このメソッドが「候補となる生存キャラが1体もいない」状態で呼ばれることは無い(呼び出し元が保証する前提条件)。
 
 ```csharp
 static float TicksToThreshold(float speed, float gauge)
@@ -42,7 +43,7 @@ static float TicksToThreshold(float speed, float gauge)
 - ルックアヘッド窓(`characters.Count * 4 + 4`ターン)内に条件を満たすフォロワーが見つからない場合は、`target`のゲージを変更せず何もしない(サイレントに無効化される)。
 
 ## 協働クラス
-- [CharacterStatus](CharacterStatus.md): ゲージ(`NextTurnCount`)・`Speed`の読み書き対象。
+- [CharacterStatus](CharacterStatus.md): ゲージ(`NextTurnCount`)・`Speed`の読み書き対象。`IsAlive`を行動者選出時の絞り込みに参照する。
 - [TurnNode](TurnNode.md): `Simulate`/`Advance`の戻り値の型。
 - [TurnManager](TurnManager.md): `Simulate`/`Advance`の主な呼び出し元。
 - [AbilityExecutor](AbilityExecutor.md) / [BuffDispelAndDelayAbilityDataAsset](BuffDispelAndDelayAbilityDataAsset.md): `Delay`の呼び出し元(ターン遅延系アビリティ効果)。

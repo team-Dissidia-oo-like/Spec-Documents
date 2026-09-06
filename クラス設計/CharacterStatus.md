@@ -32,7 +32,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Timeline/Member/Charac
 
 ## 協働クラス
 - [BattleMemberManager](BattleMemberManager.md): 構築元。
-- [TurnOrderCalculator](TurnOrderCalculator.md): `NextTurnCount`/`Speed`を読み書きするゲージ計算側。
+- [TurnOrderCalculator](TurnOrderCalculator.md): `NextTurnCount`/`Speed`を読み書きするゲージ計算側。`IsAlive`が`false`のキャラクターは行動者選出の候補から除外する([#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0))。
 - [BattleLoop](BattleLoop.md): `Team`/`IsAlive`による勝敗判定、`Abilities`による敵AI行動決定に利用。
 - [AbilityDataAsset](AbilityDataAsset.md): `Abilities`の要素型。
 - [Turn_ParentView](Turn_ParentView.md): `TurnNode.Actor`経由でこのクラスの情報(アイコン等)を表示。
