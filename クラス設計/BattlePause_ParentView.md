@@ -19,35 +19,38 @@ Mainで「リタイア」を確定すると`State`が`RetireConfirm`に変わる
 - `_dimAlpha : float` — 暗転時の`_dimOverlay.alpha`目標値。
 - `_fadeDuration : float` — `_dimOverlay`のフェード所要時間(秒、Inspectorで指定。レビュー指摘によりOnPauseChangedの`DOFade`呼び出しに明示的に使用する)。
 - `_menuRoot : GameObject` — Mainのポーズメニュー(「リタイア」「戻る」の2項目)のルート。シーンにあらかじめ配置済みのインスタンスをInspectorで割り当てる。
-- `_menuItemTexts : List<TMP_Text>`(2件、index0=リタイア/index1=戻る) — Mainメニュー項目のテキスト。選択中の項目のみハイライト color/フォントを変更する。
+- `_menuItemTexts : List<TMP_Text>`(2件、index0=リタイア/index1=戻る) — Mainメニュー項目のテキスト。選択中の項目のみハイライト表示にする。
 - `_retireConfirmRoot : GameObject`(レビュー指摘により追加) — RetireConfirmの最終確認メニュー(「リタイアする」「戻る」)のルート。シーンにあらかじめ配置済みのインスタンスをInspectorで割り当てる。
 - `_retireConfirmItemTexts : List<TMP_Text>`(2件、index0=リタイアする/index1=戻る、レビュー指摘により追加) — RetireConfirmメニュー項目のテキスト。
 - `_questInfoObjects : List<GameObject>`(2件、レビュー指摘により追加) — クエスト情報表示オブジェクト。各インスタンスはシーン上にあらかじめ配置済み(座標はTransformで直接指定済み)で、Inspectorで割り当てる。
+- `_highlightColor : Color`(初期値黄色、実装時に追加) — 選択中の項目に適用する文字色。Inspectorで変更可能。
 - `_viewModel : BattlePause_ViewModel` — `Construct`でDI注入される協働クラス。
+- `_menuItemNormalColors` / `_retireConfirmItemNormalColors : List<Color>`(実装時に追加) — 非選択時に戻す元の文字色。`Construct`時に`_menuItemTexts`/`_retireConfirmItemTexts`の初期色をキャッシュしておく(Inspectorで個別に設定された色を保持するため、単純に白へ戻す等はしない)。
 
 ## 各メソッドの解説
 
 ### Construct
-- `[Inject]`が付与されたpublicメソッド。`viewModel`をフィールドに保持し、`IsPaused`を`OnPauseChanged`に、`State`/`CursorIndex`をそれぞれ`UpdateMenuVisibility`/`UpdateCursorHighlight`に購読させる。
+- `[Inject]`が付与されたpublicメソッド。`viewModel`をフィールドに保持し、`_menuItemTexts`/`_retireConfirmItemTexts`各要素の現在の`color`を`_menuItemNormalColors`/`_retireConfirmItemNormalColors`にキャッシュする。その上で`IsPaused`を`OnPauseChanged`に、`State`/`CursorIndex`をそれぞれ`UpdateMenuVisibility`/`UpdateCursorHighlight`に購読させる。
 - VContainerがこのMonoBehaviourをシーン上で解決する際、DIコンテナ構築時に1回だけ自動的に呼び出す。
 - 引数
   - viewModel: [BattlePause_ViewModel](BattlePause_ViewModel.md)(`IsPaused`/`State`/`CursorIndex`の供給元)がDIされる。
 
 ### OnPauseChanged
-- private。`isPaused`が`true`の場合、`_questInfoObjects`各要素を`SetActive(true)`にした上で`_dimOverlay.alpha`を0→`_dimAlpha`へ`DOFade(_dimAlpha, _fadeDuration)`(`SetUpdate(UpdateType.Normal, true)`)でフェードインする(Main/RetireConfirmどちらの表示切り替えも`UpdateMenuVisibility`に任せるため、ここでは`_menuRoot`/`_retireConfirmRoot`のSetActiveは行わない)。`false`の場合、`DOFade(0f, _fadeDuration)`でフェードアウトし、完了時(`OnComplete`)に`_menuRoot`/`_retireConfirmRoot`/`_questInfoObjects`各要素を`SetActive(false)`にする。
+- private。`isPaused`が`true`の場合、`UpdateMenuVisibility(_viewModel.State.CurrentValue)`を直接呼んでMain/RetireConfirmいずれかのメニューを表示した上で、`_questInfoObjects`各要素を`SetActive(true)`にし、`_dimOverlay.alpha`を0→`_dimAlpha`へ`DOFade(_dimAlpha, _fadeDuration)`(`SetUpdate(UpdateType.Normal, true)`)でフェードインする。`false`の場合、**先に**`_menuRoot`/`_retireConfirmRoot`/`_questInfoObjects`各要素を`SetActive(false)`にしてから`DOFade(0f, _fadeDuration)`で暗転をフェードアウトする(ユーザー指摘により、当初の「フェードアウト完了後に非表示」から順序を変更。戦闘再開時にメニューを即座に消す見た目にするため)。
+  - `UpdateMenuVisibility`を`OnPauseChanged(true)`から直接呼ぶ理由(実装時の変更): 当初は`viewModel.State`の変化購読のみに任せていたが、`BattlePauseMenuManager`が一時停止開始時に`State`をMainへリセットする際、直前から値が変わらないケースがあり、そのタイミングでは`BattlePause_ViewModel.IsPaused`側のミラー更新がまだ済んでいない可能性がある(自動コードレビューで指摘)。`IsPaused`/`State`間のReactiveProperty伝播順序に依存しないよう、`IsPaused`自身のコールバック内から直接`UpdateMenuVisibility`を呼ぶ形にした。
 - `Construct`内で購読した`viewModel.IsPaused`の値が変化するたびに呼ばれる。
 - 引数
   - isPaused: 一時停止中かどうか([BattlePause_ViewModel](BattlePause_ViewModel.md).`IsPaused`の最新値)。
 
 ### UpdateMenuVisibility(レビュー指摘により追加)
-- private。`state`が`Main`なら`_menuRoot`を`SetActive(true)`・`_retireConfirmRoot`を`SetActive(false)`に、`RetireConfirm`ならその逆にする。一時停止していない間(`viewModel.IsPaused.CurrentValue`が`false`)に呼ばれた場合は何もしない(`OnPauseChanged`のフェードアウト完了で両方非表示になった状態を上書きしないため)。
-- `Construct`内で購読した`viewModel.State`の値が変化するたびに呼ばれる。
+- private。`state`が`Main`なら`_menuRoot`を`SetActive(true)`・`_retireConfirmRoot`を`SetActive(false)`に、`RetireConfirm`ならその逆にする。一時停止していない間(`viewModel.IsPaused.CurrentValue`が`false`)に呼ばれた場合は何もしない(`OnPauseChanged`のフェードアウトで両方非表示になった状態を上書きしないため)。最後に、表示が切り替わった時点のカーソル位置で`UpdateCursorHighlight(_viewModel.CursorIndex.CurrentValue)`を呼び直し、ハイライトを必ず再適用する(実装時の追加。`CursorIndex`自体の値が変化しない画面遷移(例: RetireConfirmでカーソル1のまま「戻る」を確定しMainへ戻る)では`CursorIndex`の購読だけに任せるとハイライトが更新されないため)。
+- `Construct`内で購読した`viewModel.State`の値が変化するたびに呼ばれるほか、`OnPauseChanged(true)`からも直接呼ばれる。
 - 引数
   - state: 表示すべき画面([BattlePause_ViewModel](BattlePause_ViewModel.md).`State`の最新値)。
 
 ### UpdateCursorHighlight
-- private。`viewModel.State.CurrentValue`が`Main`なら`_menuItemTexts`を、`RetireConfirm`なら`_retireConfirmItemTexts`を対象に、`cursorIndex`に対応する要素のみハイライト表示にし、それ以外は通常表示に戻す。
-- `Construct`内で購読した`viewModel.CursorIndex`の値が変化するたびに呼ばれる。
+- private。`viewModel.State.CurrentValue`が`Main`なら`_menuItemTexts`/`_menuItemNormalColors`を、`RetireConfirm`なら`_retireConfirmItemTexts`/`_retireConfirmItemNormalColors`を対象に、`cursorIndex`に対応する要素のみ`fontStyle`を`Bold`・`color`を`_highlightColor`にし、それ以外は`fontStyle`を`Normal`・`color`をキャッシュ済みの元の色に戻す(ユーザー指摘により、太字だけでなく文字色でも選択中の項目を強調するよう変更)。
+- `Construct`内で購読した`viewModel.CursorIndex`の値が変化するたびに呼ばれるほか、`UpdateMenuVisibility`からも直接呼ばれる。
 - 引数
   - cursorIndex: 選択中の項目のインデックス([BattlePause_ViewModel](BattlePause_ViewModel.md).`CursorIndex`の最新値)。
 
