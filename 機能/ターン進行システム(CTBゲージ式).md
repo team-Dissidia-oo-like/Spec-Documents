@@ -14,6 +14,9 @@ sequenceDiagram
 
     BLoop->>TM: AdvanceTurn()
     TM->>Calc: Advance(characters)
+    Note over Calc: ここからNo.106のスコープ
+    Calc->>Calc: 戦闘不能(IsAlive=false)キャラを候補から除外
+    Note over Calc: ここまでNo.106のスコープ
     Calc-->>TM: TurnNode(行動キャラ確定)
     TM-->>BLoop: 行動キャラ(CharacterStatus)
     BLoop->>BLoop: アビリティ選択/実行(プレイヤーorAI)
@@ -52,6 +55,7 @@ classDiagram
     class CharacterStatus {
         +float NextTurnCount
         +float Speed
+        +bool IsAlive
     }
     class BattleMemberManager
     class StatusEffectManager
@@ -62,7 +66,7 @@ classDiagram
 
     TurnManager --> BattleMemberManager : キャラ一覧を取得
     TurnManager --> TurnOrderCalculator : 行動順計算を委譲
-    TurnOrderCalculator --> CharacterStatus : ゲージ(NextTurnCount)を参照/更新
+    TurnOrderCalculator --> CharacterStatus : ゲージ(NextTurnCount)を参照/更新、IsAliveで行動者候補を絞込
     TurnOrderCalculator --> TurnNode : 生成
     StatusEffectManager ..> TurnManager : TurnEndedを購読(一方向)
     Turn_ViewModel --> TurnManager : UpcomingTurnsを購読
@@ -81,17 +85,22 @@ classDiagram
 ## ゲージ計算のアルゴリズム (AdvanceToNextActor)
 各キャラについて「閾値(100)に届くまでの残りtick数」 = `(100 - gauge) / speed` を計算し、最小tickのキャラが次の行動者となる。同tickなら速度が高い方を優先。行動者確定後、全キャラのゲージをそのtick数分進める。
 
+戦闘不能(`CharacterStatus.IsAlive == false`)のキャラは行動者選出の候補から除外する([#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0)で追加)。`Simulate`/`Advance`はいずれもこの`AdvanceToNextActor`を経由するため、ターン順ストリップ(`UpcomingTurns`)のルックアヘッド表示・実際の行動順選出の両方から戦闘不能キャラが一律で外れる。ゲージ自体は生死に関わらず全キャラ分を進める(蘇生などで復帰した際に不自然な優劣が生じないようにするため)。呼び出し元([BattleLoop](../クラス設計/BattleLoop.md).`TryGetResult`)が両陣営とも全滅していないことをターン進行前に必ず確認しているため、`characters`の中に生存キャラが1体も存在しない状態でこのメソッドが呼ばれることは無い(呼び出し元が保証する前提条件)。
+
 ```c#
 static int AdvanceToNextActor(IReadOnlyList<CharacterStatus> characters, float[] gauges)
 {
-    int actorIndex = 0;
-    float minTicks = TicksToThreshold(characters[0].Speed, gauges[0]);
-    for (int i = 1; i < characters.Count; i++)
+    int actorIndex = -1;
+    float minTicks = 0f;
+    for (int i = 0; i < characters.Count; i++)
     {
+        if (!characters[i].IsAlive) continue;
+
         float ticks = TicksToThreshold(characters[i].Speed, gauges[i]);
+        bool isFirstCandidate = actorIndex < 0;
         bool isFaster = ticks < minTicks;
         bool isTieButHigherSpeed = ticks == minTicks && characters[i].Speed > characters[actorIndex].Speed;
-        if (isFaster || isTieButHigherSpeed)
+        if (isFirstCandidate || isFaster || isTieButHigherSpeed)
         {
             minTicks = ticks;
             actorIndex = i;
@@ -106,7 +115,7 @@ static int AdvanceToNextActor(IReadOnlyList<CharacterStatus> characters, float[]
     return actorIndex;
 }
 ```
-(`TurnOrderCalculator.cs:48-70`)
+(`TurnOrderCalculator.cs:48-70`。[#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0)でIsAliveによる除外を追加)
 
 ## SimulateとAdvanceの違い
 - `Simulate`: 引数`characters`の`NextTurnCount`を書き換えず(`CaptureGauges`でコピーを取る)、`turnCount`分の未来を先読みして返す。UIのターン予告表示に使う。
