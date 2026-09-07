@@ -8,7 +8,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/BattleMenu_ParentView.cs
 ## 概要
 アビリティリストを、[BattleMenu_ViewModel](BattleMenu_ViewModel.md).`AbilitySelectElements`の値に合わせて表示/非表示(Instantiate/Destroy)するMonoBehaviour。要素数は「0件(非表示)」⇔「`actor.Abilities.Count`件(表示)」の2値でしか切り替わらない前提で、表示演出(スライドイン)/非表示演出(スライドアウト)のどちらかとして扱う。等速で動き、目的地に着いたら停止する。
 
-非表示演出では、選択されたアビリティだけその場に残ってから一定時間後にスライドアウトし、それ以外は即座にスライドアウトする。選択状態(`SetSelected`)の一元管理、カーソル位置(`Focus`/`AbilityCursorIndex`)に応じたハイライト更新も担う。
+非表示演出では、選択されたアビリティだけその場に残ってから一定時間後にスライドアウトし、それ以外は即座にスライドアウトする。選択状態(`SetSelected`)の一元管理、カーソル位置(`AbilityCursorIndex`)に応じたハイライト更新も担う。
 
 No.130/No.133で、ターゲットカーソルを[FieldCharacter_ParentView](FieldCharacter_ParentView.md)経由で選択中の敵オブジェクトの位置に重ねて表示する処理を追加した。アビリティリストのように候補ごとに複数生成する一覧ではなく、常にただ1つだけ存在する「今どこを選択しているか」を示す表示物のため、[Target_ChildView](Target_ChildView.md)はアビリティリストと違ってInstantiate/Destroyせず、シーンにあらかじめ1つだけ配置しておいたインスタンスをInspectorで参照し、`gameObject.SetActive(true/false)`で表示/非表示を切り替えるだけにした(候補一覧のリスト表示としての結線は今回対象外)。選択(`EnemyTargetCursorIndex`)が変わるたびに新しい座標へ`MoveTo`で位置合わせし直す(継続追従はしない)。
 
@@ -33,15 +33,15 @@ No.130/No.133で、ターゲットカーソルを[FieldCharacter_ParentView](Fie
 ## 各メソッドの解説
 
 ### Construct
-- `[Inject]`が付与されたpublicメソッド。`viewModel`/`fieldCharacterParentView`をフィールドに保持し、`AbilitySelectElements`/`Focus`/`AbilityCursorIndex`の3つの`ReactiveProperty`をそれぞれ`UpdateAbilityElements`/`UpdateSelection`に、`EnemyTargetSelectElements`/`EnemyTargetCursorIndex`(No.130で追加)を`UpdateEnemyTargetCursor`に購読させる。
+- `[Inject]`が付与されたpublicメソッド。`viewModel`/`fieldCharacterParentView`をフィールドに保持し、`AbilitySelectElements`を`UpdateAbilityElements`に、`AbilityCursorIndex`を`UpdateSelection`に、`EnemyTargetSelectElements`/`EnemyTargetCursorIndex`(No.130で追加)を`UpdateEnemyTargetCursor`に購読させる(No.131以前は`Focus`も`UpdateSelection`に購読させていたが、Focus自体の廃止に伴い削除した)。
 - VContainerがこのMonoBehaviourをシーン上で解決する際、DIコンテナ構築時に1回だけ自動的に呼び出す。
 - 引数
   - viewModel: [BattleMenu_ViewModel](BattleMenu_ViewModel.md)(アビリティ・ターゲット選択肢一覧やカーソル状態を持つ)がDIされる。
   - fieldCharacterParentView: [FieldCharacter_ParentView](FieldCharacter_ParentView.md)(選択中の敵ターゲットに対応するTransformを`TryGetTransform`で解決できる)がDIされる(No.130で追加)。
 
 ### UpdateSelection
-- private。`_viewModel.Focus.CurrentValue`がAbilityFocusかどうかと、`AbilityCursorIndex.CurrentValue`を見て、`_abilityInstances`全項目の`SetSelected`を毎回塗り直す。差分更新のたびに選択中の要素が入れ替わっている可能性があるため、個別追跡はしない。
-- `Construct`内で購読した`Focus`/`AbilityCursorIndex`の変化時、および`ShowAbilityElements`/`HideAbilityElements`内の生成完了直後に呼ばれる。
+- private。`_viewModel.AbilityCursorIndex.CurrentValue`を見て、`_abilityInstances`全項目の`SetSelected`を毎回塗り直す。差分更新のたびに選択中の要素が入れ替わっている可能性があるため、個別追跡はしない(No.131でFocus参照を削除し、常にアビリティのみをハイライトする処理に単純化した)。
+- `Construct`内で購読した`AbilityCursorIndex`の変化時、および`ShowAbilityElements`/`HideAbilityElements`内の生成完了直後に呼ばれる。
 - 引数
   - なし(`_viewModel`の現在値を直接参照する)。
 
@@ -92,7 +92,7 @@ No.130/No.133で、ターゲットカーソルを[FieldCharacter_ParentView](Fie
   - なし
 
 ## 協働クラス
-- [BattleMenu_ViewModel](BattleMenu_ViewModel.md) — 表示元データ(`AbilitySelectElements`/`EnemyTargetSelectElements`/`Focus`/`AbilityCursorIndex`/`EnemyTargetCursorIndex`/`LastConfirmedAbility`)の供給元。
+- [BattleMenu_ViewModel](BattleMenu_ViewModel.md) — 表示元データ(`AbilitySelectElements`/`EnemyTargetSelectElements`/`AbilityCursorIndex`/`EnemyTargetCursorIndex`/`LastConfirmedAbility`)の供給元。
 - [AbilitySelect_ChildView](AbilitySelect_ChildView.md) — 生成・`Setup`/`SetSelected`呼び出し対象。
 - [FieldCharacter_ParentView](FieldCharacter_ParentView.md)(No.130で追加) — 選択中の敵ターゲットに対応するTransformの解決元(`TryGetTransform`)。
 - [Target_ChildView](Target_ChildView.md)(No.130で追加) — `SetActive`/`MoveTo`呼び出し対象(Inspectorで割り当てたシーン上の単一インスタンス)。
