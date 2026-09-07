@@ -27,7 +27,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Rules/BattleLoop.cs
   - cancellation: RunAsyncから引き継がれたCancellationToken
 
 ### ExecuteEnemyTurnAsync
-- 敵手番の最小限のAI処理。アビリティを持たない場合は何もせず終了、持っていれば常に手持ち先頭のアビリティを対象未指定(AbilityExecutor側のフォールバックで相手0番目)で実行し、モーション再生完了を待つ。
+- 敵手番の最小限のAI処理。アビリティを持たない場合は何もせず終了、持っていれば常に手持ち先頭のアビリティを対象未指定(AbilityExecutor側のフォールバックで、生存している相手の先頭。[#143](https://app.notion.com/p/3d45414bc8b781b1b18fd52ae6854415)で戦闘不能キャラを除外するよう修正)で実行し、モーション再生完了を待つ。
 - RunAsyncのループ内で、手番キャラがCharacterTeam.Enemyのときに呼ばれる。
 - 引数
   - actor: 手番の敵キャラクターのCharacterStatus
