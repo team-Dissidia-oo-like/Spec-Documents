@@ -60,7 +60,12 @@ classDiagram
     class BattleMemberManager
     class StatusEffectManager
     class Turn_ViewModel
-    class Turn_ParentView
+    class Turn_ParentView {
+        +OnActorDied(view)
+    }
+    class TurnNode_ChildView {
+        +event ActorDied
+    }
     class BattleLoop
     class BuffDispelAndDelayAbilityDataAsset
 
@@ -72,6 +77,8 @@ classDiagram
     Turn_ViewModel --> TurnManager : UpcomingTurnsを購読
     Turn_ParentView --> Turn_ViewModel : 表示更新
     Turn_ParentView --> TurnManager : IsTurnDisplayReadyを更新
+    Turn_ParentView --> TurnNode_ChildView : ActorDied購読、OnActorDiedで即時退場
+    TurnNode_ChildView ..> CharacterStatus : CurrentHp購読
     BattleLoop --> TurnManager : AdvanceTurn/EndTurnを直接呼び出す
     BuffDispelAndDelayAbilityDataAsset --> TurnOrderCalculator : Delay()を呼ぶ
 ```
@@ -168,6 +175,30 @@ public void EndTurn(CharacterStatus actor)
 - `Advance`は閾値消費後に余りを残さない(1体のみのケースでは必ず0になる仕様。`Advance_ConsumesThresholdAndLeavesNoRemainder`、以前は`...AndKeepsRemainder`という逆の期待値だったがNo.91で修正済み。下記参照)
 - `Delay`は後継キャラの直後にターンをずらす(`Delay_SwapsTargetWithNextScheduledActor`)、後継がいなければ何もしない(`Delay_WithNoOtherCharacter_DoesNotChangeGauge`)
 - `TurnOrder`は1から連番で振られる(`Simulate_ReturnsSequentialTurnOrderNumbers`)
+
+## 戦闘不能キャラの即時退場(ターン順ストリップ) — [#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0)で追加
+上記のAdvanceToNextActorの除外により「戦闘不能キャラが実際に行動することはない」ことは保証されるが、ターン順ストリップ(`UpcomingTurns`)の表示自体は`EndTurn`時にしか再計算されないため、そのままでは戦闘不能になった瞬間から次の`EndTurn`までの間、死んだキャラのアイコンが表示され続けてしまう。これを避けるため、`UpcomingTurns`の再計算とは独立した経路で、見た目だけをその場で即座に更新する。
+
+```mermaid
+sequenceDiagram
+    participant CS as CharacterStatus
+    participant TNCV as TurnNode_ChildView
+    participant TPV as Turn_ParentView
+
+    Note over CS,TPV: ここからNo.106のスコープ
+    CS->>CS: CurrentHpが0になる
+    CS-->>TNCV: CurrentHp購読通知
+    TNCV->>TNCV: ActorDied発火
+    TPV->>TPV: OnActorDied(view)
+    TPV->>TNCV: BuildExitSequenceで拡大+フェードアウト(ターン消化時と同じ演出)
+    TPV->>TPV: 退場後、後続ノードを1枠ずつ左へ詰める(RemoveAndCloseGap)
+    Note over CS,TPV: ここまでNo.106のスコープ
+```
+
+- [`TurnNode_ChildView`](../クラス設計/TurnNode_ChildView.md)が`Setup`のたびに担当キャラの`CurrentHp`を購読し直し、0になった瞬間に`ActorDied`イベントを発火する。
+- [`Turn_ParentView`](../クラス設計/Turn_ParentView.md)は各ノード生成時(`CreateNode`)に一度だけ`ActorDied`を購読し、発火したら`ShiftNodes`(通常のターン消化)と同じ拡大+フェードアウトのアニメーション(`BuildExitSequence`として共通化)を再生したうえで、そのノードを`_instances`から取り除き後続を詰める(`RemoveAndCloseGap`)。
+- **この詰め直しは近似値であることに注意**: `TurnOrderCalculator`のゲージ計算アルゴリズム上、ある候補が除外されると以降の当選タイミング(tick数)自体が変わりうるため、死亡ノードを取り除いて後続を単純に1つずつ詰めた結果は、次に`Simulate`を再計算した場合の「真の」並び順と厳密には一致しない場合がある。ただし実際に行動するキャラは`AdvanceToNextActor`側で保証済みであり、この差分は次の`EndTurn`での`RefreshUpcomingTurns`によって自然に補正されるため、View表示上の一時的な近似として許容している(2026-09-07、ユーザー承認済み)。
+- `ShiftRemainingAndSpawnNewest`の末尾ノード生成は、通常の1件だけでなく`RemoveAndCloseGap`で事前に減った分もまとめて補充できるよう「不足数ぶんループ」する形に一般化されている(`Turn_ParentView.cs`)。
 
 ## 未実装として残っている部分
 特になし。過去に既知の課題としてあった`Advance`の残ターン計算の不一致は下記の通りNo.91で解決済み。
