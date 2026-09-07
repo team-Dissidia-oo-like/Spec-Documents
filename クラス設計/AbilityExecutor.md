@@ -52,10 +52,12 @@ static float CalculateDamagePerHit(float power, CharacterStatus user, CharacterS
 `AbilityExecutor`自体はダメージのHP反映を行わない。算出したヒット情報は`AbilityMotionRequest`として[AbilityMotionState](AbilityMotionState.md)へ渡し、実際のHP反映はView側がAnimationEventで`NotifyHit`を呼んだタイミングまで遅延される。これはダメージ表示とHPバーの減少を同じタイミングに揃えるための設計(ファイル冒頭コメント、`AbilityExecutor.cs:5-9`)。一方でバフ・デバフ付与と`ApplyAdditionalEffect`は従来通り`Execute`実行時点で即座に行われる。
 
 ## 対象解決(ResolveTargets)
-- `AbilityTarget.All` — `characters`のうち`user`と`Team`が異なる全員。
-- `AbilityTarget.AllAlly` — `characters`のうち`user`と`Team`が同じ全員。
-- `AbilityTarget.SingleAlly` — `selectedTarget`があればそれ、無ければ味方の先頭。
-- それ以外(`Single`) — `selectedTarget`があればそれ、無ければ敵side先頭(`AbilityExecutor.cs:88`のコメント通り、選択UI/AIが無い手番=現状は敵向けの暫定挙動として先頭(0番目)を選ぶ)。
+- `AbilityTarget.All` — `characters`のうち`user`と`Team`が異なり、かつ`IsAlive`が`true`の全員。
+- `AbilityTarget.AllAlly` — `characters`のうち`user`と`Team`が同じで、かつ`IsAlive`が`true`の全員。
+- `AbilityTarget.SingleAlly` — `selectedTarget`があればそれ、無ければ生存している(`IsAlive`が`true`の)味方の先頭。
+- それ以外(`Single`) — `selectedTarget`があればそれ、無ければ生存している敵side先頭(選択UI/AIが無い手番=現状は敵向けの暫定挙動として先頭を選ぶ)。
+
+`selectedTarget`(呼び出し元が明示的に選んだ対象)自体は`IsAlive`を見ない。戦闘不能キャラを選ばせないようにする責務はカーソル/AI側にあり、`ResolveTargets`が担うのはあくまで「対象未指定時のフォールバック」および`All`/`AllAlly`の候補列挙から戦闘不能キャラを除く範囲。フォールバック候補が全員戦闘不能の場合、`FirstOrDefault`は`null`を返し対象は空リストになる([#143](https://app.notion.com/p/3d45414bc8b781b1b18fd52ae6854415)で追加)。この場合`Execute`はダメージ0件・デバフ付与なし・`ApplyAdditionalEffect`呼び出しなしのまま`RequestMotion`まで安全に完了する。実運用では、双方全滅すれば`BattleLoop.TryGetResult`の勝敗判定がこの状況に至る前に決着させる前提のため、空リストになる状況自体は稀(片方の陣営内で自分以外が全員戦闘不能、かつ相手陣営は残っている、といったケース限定)。
 
 ## 協働クラス
 - [AbilityDataAsset](AbilityDataAsset.md) — 実行対象のマスターデータ。`CalculateAttackCount`/`CalculatePower`/`ApplyAdditionalEffect`を呼び出す。
