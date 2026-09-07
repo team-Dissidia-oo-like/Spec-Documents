@@ -8,6 +8,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/Turn_ParentView.cs
 ## 概要
 - ターン順ストリップを、Turn_ViewModel.UpcomingTurnsに合わせて更新するMonoBehaviour。初回は全スロットをスナップ配置するだけ、以降の更新は必ず「先頭が1件消化されて全体が1つ左へずれた」ことを意味するため、差分比較はせず毎回シフトアニメーションとして扱う。
 - 更新が短時間に連続で発火した場合でもシフト演出が重ならないよう、更新内容をキュー(`_pendingShifts`)に積んで前の演出が完全に終わってから次を開始する。表示は戦闘開始演出([BattleIntro_ViewModel](BattleIntro_ViewModel.md).IsIntroFinished)完了後に切り替える。
+- 上記のUpcomingTurns経由の更新とは別に、各ノード([TurnNode_ChildView](TurnNode_ChildView.md))が担当キャラの戦闘不能を検知して発火する`ActorDied`を購読し、`OnActorDied`でそのノードだけを即座に退場させる([#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0)で追加)。これはUpcomingTurns自体の再計算を待たない見た目上の近似的な詰め直しであり、正式な並び順は次のEndTurnで補正される。
 
 ## 各メソッドの解説
 
@@ -43,19 +44,37 @@ defined_file: Assets/Project/Scripts/Battle/Views/Turn_ParentView.cs
   - nodes: 初期表示するTurnNode一覧(Turn_ViewModel.UpcomingTurnsの初回値)
 
 ### ShiftNodes
-- private。`_instances`の先頭(消化されたターン)を取り除き、拡大+フェードアウトのDOTween.Sequenceを組み立てて再生する。完了時にそのGameObjectをDestroyし、ShiftRemainingAndSpawnNewestを呼ぶ。
+- private。`_instances`の先頭(消化されたターン)を取り除き、BuildExitSequenceで退場アニメーションを再生する。完了時にそのGameObjectをDestroyし、ShiftRemainingAndSpawnNewestを呼ぶ。
 - ProcessNextIfIdleから、キューの先頭を取り出した直後に呼ばれる。
 - 引数
   - nodes: このシフトで反映すべき最新のTurnNode一覧(`_pendingShifts`から取り出された1件)
 
+### BuildExitSequence — [#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0)で追加
+- private。指定ノードの拡大(`RectTransform.DOScale(_exitScale, _exitDuration)`)とフェードアウト(`view.JoinFadeOut`)を1つのDOTween.Sequenceにまとめて返す。ターン消化時(ShiftNodes)と戦闘不能による即時退場(OnActorDied)の両方が同じ見た目のアニメーションを再生するために共有される。
+- ShiftNodes、OnActorDiedの両方から呼ばれる。
+- 引数
+  - view: 退場させる対象の[TurnNode_ChildView](TurnNode_ChildView.md)
+
+### OnActorDied — [#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0)で追加
+- private。BuildExitSequenceで退場アニメーションを再生し、完了後にRemoveAndCloseGapを呼ぶ。UpcomingTurnsのキュー(`_pendingShifts`)は経由せず、即座に処理する。
+- CreateNodeで購読した対象[TurnNode_ChildView](TurnNode_ChildView.md).ActorDiedが発火するたびに呼ばれる。
+- 引数
+  - view: 戦闘不能になった担当キャラのノード
+
+### RemoveAndCloseGap — [#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0)で追加
+- private。`_instances`内でのviewの位置を探し、見つかれば取り除いてDestroyし、それ以降の各インスタンスを1つ前のスロット位置(`_slotPositions[i]`)へDOAnchorPosでスライドさせる。既に別の更新(通常のShiftNodes)で取り除かれていた場合は何もしない。
+- OnActorDiedの退場アニメーション完了コールバックから呼ばれる。
+- 引数
+  - view: 取り除く対象の[TurnNode_ChildView](TurnNode_ChildView.md)
+
 ### ShiftRemainingAndSpawnNewest
-- private。残った各インスタンスにSetup(nodes[i])で最新内容を反映しつつ、1つ左のスロットへDOAnchorPosでスライドさせるSequenceを組み立てる。末尾には新規ノードをCreateNodeで生成し、`_spawnPosition`から末尾スロットへスライドインさせる。全完了時に`_isAnimating`をfalseに戻しProcessNextIfIdleを呼ぶ。
+- private。残った各インスタンスにSetup(nodes[i])で最新内容を反映しつつ、1つ左のスロットへDOAnchorPosでスライドさせるSequenceを組み立てる。末尾は`_instances.Count`が`nodes.Count`に満たない分だけCreateNodeで生成し、それぞれ`_spawnPosition`から対応する末尾スロットへスライドインさせる(通常は1件だが、RemoveAndCloseGapで事前に複数件減っている場合は複数件になる。[#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0)で一般化)。全完了時に`_isAnimating`をfalseに戻しProcessNextIfIdleを呼ぶ。
 - ShiftNodesの退場アニメーション完了コールバックから呼ばれる。
 - 引数
   - nodes: ShiftNodesから引き継がれた、このシフトで反映すべき最新のTurnNode一覧
 
 ### CreateNode
-- private。`_nodePrefab`を`_nodeRoot`配下にInstantiateし、RectTransformにpositionを設定した上で、TurnNode_ChildViewコンポーネントを取得してSetup(node)を呼び、そのコンポーネントを返す。いずれかが見つからない場合はエラーログを出す。
+- private。`_nodePrefab`を`_nodeRoot`配下にInstantiateし、RectTransformにpositionを設定した上で、TurnNode_ChildViewコンポーネントを取得してSetup(node)を呼び、そのコンポーネントを返す。あわせて[TurnNode_ChildView](TurnNode_ChildView.md).ActorDiedをOnActorDiedへ1回だけ購読する([#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0)で追加。このインスタンスはSetupで担当キャラが変わっても使い回されるため、購読はGameObject生成時の1回のみでよい)。いずれかが見つからない場合はエラーログを出す。
 - SpawnInitial内のforループ、およびShiftRemainingAndSpawnNewest内の末尾ノード生成箇所から呼ばれる。
 - 引数
   - node: 生成するノードに紐づけるTurnNode(手番キャラクターと順序を表す値オブジェクト)
