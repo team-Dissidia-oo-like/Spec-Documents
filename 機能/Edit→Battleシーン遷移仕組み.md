@@ -120,7 +120,7 @@ break;
 
 パーティー0人でのSubmitをガードしてから(`_editMemberManager.PlayerMembers`の件数チェック)、`BattleSetupData`に編成情報を詰め、`_currentMission.BattleSceneName`([MissionDataAsset](../クラス設計/MissionDataAsset.md)が保持)に向けて非同期でシーンをロードする。
 
-設計判断の経緯: 当初は`EditInitializer`が`Submited`を購読して遷移を行う設計(PR #119)だったが、レビュー指摘を受け遷移処理を[EditMenuManager](../クラス設計/EditMenuManager.md)に集約した(コミット`2ffd0ca`)。現在[EditInitializer](../クラス設計/EditInitializer.md).StartAsyncは空実装である。
+設計判断の経緯: 当初はエントリポイントクラス`EditInitializer`が`Submited`を購読して遷移を行う設計(PR #119)だったが、レビュー指摘を受け遷移処理を[EditMenuManager](../クラス設計/EditMenuManager.md)に集約した(コミット`2ffd0ca`)。移設後の`EditInitializer`は何もしない空実装になり、`ticket-152`で削除された。
 
 ## Battle側の受け口: BattleLifetimeScope / BattleInitializer
 [BattleLifetimeScope](../クラス設計/BattleLifetimeScope.md)(BattleシーンのDIコンテナ)が[BattleMemberManager](../クラス設計/BattleMemberManager.md)を登録し、そのコンストラクタで`BattleSetupData`(RootLifeTimeScope由来の同一インスタンス)を注入され、`CharacterStatus`のリストを構築する(`BattleMemberManager.BuildCharacters`)。
