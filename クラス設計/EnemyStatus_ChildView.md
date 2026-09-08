@@ -7,7 +7,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/ChildViews/EnemyStatus_ChildVi
 
 ## 概要
 - 敵情報パネルの1要素として、名前・アルファベットID画像・HPバーを初期化し、CurrentHpの変動に合わせてHP割合(%)のみを更新する(実数値は非開示の仕様のため表示しない)。
-- LateUpdateで、追従先(敵の3Dオブジェクト)のワールド座標を[WorldToCanvasUtility](WorldToCanvasUtility.md)でCanvasのローカル座標に変換し続けることで、頭上追従表示を実現する。
+- 追従先(敵の3Dオブジェクト)のワールド座標を[WorldToCanvasUtility](WorldToCanvasUtility.md)でCanvasのローカル座標に変換し、頭上追従表示を実現する。敵オブジェクト・カメラとも戦闘中にワールド座標が変化しない前提のため、座標変換はSetTrackingTarget呼び出し時に1回だけ行う。ただし変換結果はカメラの解像度(pixelWidth/pixelHeight)にも依存するため、LateUpdateで解像度の変化だけを毎フレーム監視し、実際に変化した場合のみ再計算する([No.121](https://app.notion.com/p/3ce5414bc8b781699045cef1af11b429))。
 - [EnemyStatus_ParentView](EnemyStatus_ParentView.md)が戦闘開始時に1回だけ生成・Setupし、戦闘開始演出完了後にSetTrackingTargetで追従先を割り当てられる末端の描画担当。
 
 ## 各メソッドの解説
@@ -25,7 +25,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/ChildViews/EnemyStatus_ChildVi
   - character: 表示対象の敵キャラクターのCharacterStatus(EnemyStatus_ViewModel.Enemiesの1件)
 
 ### SetTrackingTarget
-- 頭上表示の追従先(敵3Dオブジェクトのtransform)・追従計算に使うCanvasのRectTransform・カメラ・オフセットを設定する。設定されるまでLateUpdateでの追従処理は行われない。
+- 頭上表示の追従先(敵3Dオブジェクトのtransform)・追従計算に使うCanvasのRectTransform・カメラ・オフセットをフィールドに設定した上で、UpdateTrackingPositionを呼び座標変換を1回実行する。設定されるまでLateUpdateでの追従処理は行われない。
 - EnemyStatus_ParentViewのOnIntroFinishedから、戦闘開始演出(FieldCharacter_ParentViewによる敵オブジェクト配置)完了後に1回呼ばれる。
 - 引数
   - target: FieldCharacter_ParentView.EnemyTransformsが提供する、対応する敵の3Dオブジェクトのtransform
@@ -34,8 +34,14 @@ defined_file: Assets/Project/Scripts/Battle/Views/ChildViews/EnemyStatus_ChildVi
   - headOffset: EnemyStatus_ParentViewの`_headOffset`(敵オブジェクトのワールド座標からの頭上オフセット)
 
 ### LateUpdate
-- `_target`が設定されていれば、そのワールド座標(+`_headOffset`)を`WorldToCanvasUtility.Convert`でCanvasローカル座標に変換し、自身のanchoredPositionへ反映する。未設定の間は何もしない。
-- Unityのライフサイクルにより毎フレーム自動的に呼ばれる。
+- `_target`が未設定なら何もしない。設定済みの場合、`_worldCamera`の現在の解像度(pixelWidth/pixelHeight)を前回UpdateTrackingPosition実行時の値(`_lastCameraPixelWidth`/`_lastCameraPixelHeight`)と比較し、変化していなければ何もしない。変化していればUpdateTrackingPositionを呼び直す。
+- Unityのライフサイクルにより毎フレーム自動的に呼ばれる。敵オブジェクト・カメラのワールド座標自体は戦闘中に変化しない前提のため、通常のフレームでは整数比較のみで完了し座標変換は行わない。
+- 引数
+  - なし
+
+### UpdateTrackingPosition
+- `_target.position + _headOffset`を`WorldToCanvasUtility.Convert`でCanvasローカル座標に変換して自身のanchoredPositionへ反映し、変換に使ったカメラの解像度を`_lastCameraPixelWidth`/`_lastCameraPixelHeight`へキャッシュする。
+- SetTrackingTargetから初回設定時に1回、LateUpdateから解像度変化を検知した際に呼ばれる。
 - 引数
   - なし
 
