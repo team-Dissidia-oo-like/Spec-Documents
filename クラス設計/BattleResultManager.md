@@ -6,7 +6,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Result/BattleResultMan
 # BattleResultManager
 
 ## 概要
-[BattleInput](BattleInput.md)の`OnFireEvent`(通常はアビリティ選択の決定入力として使われる)を購読し、[BattleResultState](BattleResultState.md).`Result`に値が入っている(=勝敗確定済み)場合のみ[BattleResultService](BattleResultService.md).`ReturnToEdit`を呼ぶ。専用の入力アクションは新設せず、既存のFire入力をそのまま流用する(理由は[戦闘終了演出(勝利・敗北)](../機能/戦闘終了演出(勝利・敗北).md)「設計判断: 決定入力に既存のOnFireEventを流用する」参照)。
+[BattleInput](BattleInput.md)の`OnFireEvent`(通常はアビリティ選択の決定入力として使われる)を購読し、[BattleResultState](BattleResultState.md).`Result`に値が入っており(=勝敗確定済み)、かつ`IsPresentationComplete`が`true`(=[BattleResult_ParentView](BattleResult_ParentView.md)の登場アニメーション再生完了済み)の場合のみ[BattleResultService](BattleResultService.md).`ReturnToEdit`を呼ぶ。演出再生中に決定入力でシーン遷移してしまわないようにするため、No.160で`IsPresentationComplete`の判定を追加した。専用の入力アクションは新設せず、既存のFire入力をそのまま流用する(理由は[戦闘終了演出(勝利・敗北)](../機能/戦闘終了演出(勝利・敗北).md)「設計判断: 決定入力に既存のOnFireEventを流用する」参照)。
 
 [BattlePauseCursorSystem](BattlePauseCursorSystem.md)と同様、誰からも依存注入されない(公開メンバーを持たない)クラスのため、`BattleLifetimeScope.Configure`内で`RegisterBuildCallback`により明示的にResolveし、コンストラクタ実行(=購読開始)を強制する必要がある。
 
@@ -18,11 +18,11 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Result/BattleResultMan
 ## 各メソッドの解説
 
 ### コンストラクタ
-- `battleInput.OnFireEvent`を購読し、`battleResultState.Result.CurrentValue`が`null`でなければ`battleResultService.ReturnToEdit()`を呼ぶ。
+- `battleInput.OnFireEvent`を購読し、`battleResultState.Result.CurrentValue`が`null`でなく、かつ`battleResultState.IsPresentationComplete.CurrentValue`が`true`であれば`battleResultService.ReturnToEdit()`を呼ぶ。
 - VContainerによるDI解決時に、`BattleResultManager`がコンストラクタインジェクションされるタイミングで1回だけ呼ばれる(前述の通り`RegisterBuildCallback`による明示Resolveが必要)。
 - 引数
   - battleInput: [BattleInput](BattleInput.md)(`OnFireEvent`の供給元)がDIされる。
-  - battleResultState: [BattleResultState](BattleResultState.md)(`Result.CurrentValue`の参照元)がDIされる。
+  - battleResultState: [BattleResultState](BattleResultState.md)(`Result.CurrentValue`・`IsPresentationComplete.CurrentValue`の参照元)がDIされる。
   - battleResultService: [BattleResultService](BattleResultService.md)(`ReturnToEdit`の呼び出し先)がDIされる。
 
 ## 用途
@@ -30,5 +30,5 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Result/BattleResultMan
 
 ## 協働クラス
 - [BattleInput](BattleInput.md) — `OnFireEvent`の供給元。
-- [BattleResultState](BattleResultState.md) — `Result.CurrentValue`の参照元。
+- [BattleResultState](BattleResultState.md) — `Result.CurrentValue`・`IsPresentationComplete.CurrentValue`の参照元。
 - [BattleResultService](BattleResultService.md) — `ReturnToEdit`の呼び出し先。
