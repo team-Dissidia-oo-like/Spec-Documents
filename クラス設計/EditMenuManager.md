@@ -9,7 +9,7 @@ defined_file: Assets/Project/Scripts/Edit/Model/Menue/EditMenuManager.cs
 - Edit画面の中枢クラス。`EditMenuType`(MissionSelect/DifficultySelect/Home/CharacterSelect/EnemyInformation の5画面)の切り替えと、各画面の要素リスト構築(`InitializeXxx`)・確定時の遷移ロジック(`OnXxxConfirmed`)を一手に引き受ける。
 - 各画面の要素は`IEditMenuElement`実装(`MissionSelectElement`/`DifficultySelectElement`/`HomeElement`/`CharacterSelectElement`/`EnemyInformationElement`、いずれもこのクラス外で定義)のリストとして`ReadOnlyReactiveProperty<List<T>>`で公開され、View/ViewModel側が購読して描画する。
 - 戻る操作は`Stack<CursorSetupData>`(`_cache`)に積んだ`CursorSetupData`をポップして復元する方式(`Backup`/`OnBack`, `EditMenuManager.cs:132-136`)。
-- Edit→Battleのシーン遷移トリガーもこのクラスが持つ(`OnHomeConfirmed`のSubmitケース、`EditMenuManager.cs:278-282`)。元はEditInitializer側にあったが、責務分離の観点からレビュー指摘を受けてこちらへ移設された(ticket-78、PR #119、commit `2ffd0ca`)。詳細は[EditInitializer](EditInitializer.md)を参照。
+- Edit→Battleのシーン遷移トリガーもこのクラスが持つ(`OnHomeConfirmed`のSubmitケース、`EditMenuManager.cs:278-282`)。元はエントリポイントクラス`EditInitializer`側にあったが、責務分離の観点からレビュー指摘を受けてこちらへ移設された(ticket-78、PR #119、commit `2ffd0ca`)。移設後の`EditInitializer`は何もしない空実装になり、`ticket-152`で削除された。
 
 ## 主なフィールド
 - `_editMemberManager`([EditMemberManager](EditMemberManager.md))/`_characterDatabase`(CharacterDatabase)/`_battleSetupData`(BattleSetupData) — コンストラクタでDI注入される協働クラス。

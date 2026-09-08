@@ -80,7 +80,6 @@ classDiagram
         +Confirmed()
     }
     class EditLifetimeScope
-    class EditInitializer
     class MissionManager
     class MissionDatabase
     class CharacterDatabase
@@ -92,7 +91,6 @@ classDiagram
     EditLifetimeScope --> EditCursorSystem : DI登録
     EditLifetimeScope --> EditUiManager : DI登録
     EditLifetimeScope --> EditInput : DI登録
-    EditLifetimeScope --> EditInitializer : RegisterEntryPoint
     EditCursorSystem --> EditInput : MoveValue購読
     EditCursorSystem --> EditMenuManager : SetupData購読/要素Confirmed呼び出し
     EditMenuManager --> EditMemberManager : 編成結果を更新
@@ -153,16 +151,13 @@ public class EditLifetimeScope : LifetimeScope
         builder.Register<EditMenu_ViewModel>(Lifetime.Singleton);
         // --- View ---
         builder.RegisterComponentInHierarchy<EditMenu_ParentView>();
-
-        // --- Initializer ---
-        builder.RegisterEntryPoint<EditInitializer>();
     }
 }
 ```
 
 すべてSingletonで、画面がアクティブな間は1インスタンスが状態を持ち続ける。[`EditMenu_ParentView`](../クラス設計/EditMenu_ParentView.md)だけはシーン上のコンポーネントを`RegisterComponentInHierarchy`で拾う形で、通常の`new`ではなくシーンに置かれた実体にDIする。
 
-[`EditInitializer`](../クラス設計/EditInitializer.md)(`EditInitializer.cs`)は`IAsyncStartable`のエントリポイントだが、現状`StartAsync`の中身は空で[`EditMemberManager`](../クラス設計/EditMemberManager.md)への参照を保持するのみ。Edit画面自体の初期化トリガーは各Managerのコンストラクタと、そこから購読している[`CharacterDatabase`](../クラス設計/CharacterDatabase.md)/[`MissionDatabase`](../クラス設計/MissionDatabase.md)/[`EditUiDatabase`](../クラス設計/EditUiDatabase.md)(いずれも別スコープの`IAsyncStartable`、Addressablesロード完了で`IsLoaded〇〇`をtrueにする)側の非同期ロード完了通知に委ねられている。
+明示的なエントリポイント(`RegisterEntryPoint`)は登録されていない。Edit画面自体の初期化トリガーは各Managerのコンストラクタと、そこから購読している[`CharacterDatabase`](../クラス設計/CharacterDatabase.md)/[`MissionDatabase`](../クラス設計/MissionDatabase.md)/[`EditUiDatabase`](../クラス設計/EditUiDatabase.md)(いずれも別スコープの`IAsyncStartable`、Addressablesロード完了で`IsLoaded〇〇`をtrueにする)側の非同期ロード完了通知に委ねられている。[`EditMenu_ParentView`](../クラス設計/EditMenu_ParentView.md)がシーン上で解決される際のDI解決チェーン([`EditMenu_ViewModel`](../クラス設計/EditMenu_ViewModel.md)→[`EditMenuManager`](../クラス設計/EditMenuManager.md)→[`EditMemberManager`](../クラス設計/EditMemberManager.md))が各Managerの構築自体を強制するため、専用の初期化エントリポイントを必要としない。かつては`IAsyncStartable`実装の`EditInitializer`が`RegisterEntryPoint`で登録されていたが、`StartAsync`が空実装で何も行っておらず不要と判明したため`ticket-152`で削除された。
 
 ### Model層の責務分担
 - [**`EditInput`**](../クラス設計/EditInput.md): 入力デバイス(`PlayerInputActions`)を`R3`の`ReactiveProperty`/`Subject`に変換するだけの層。移動は4方向の`bool`を持つ`Dictionary<Vector, bool>`として`MoveValue`に流す(`EditInput.cs:10-16`)。他のModelはInputSystemを直接知らない。
