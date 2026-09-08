@@ -10,6 +10,8 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Result/BattleResultMan
 
 [BattlePauseCursorSystem](BattlePauseCursorSystem.md)と同様、誰からも依存注入されない(公開メンバーを持たない)クラスのため、`BattleLifetimeScope.Configure`内で`RegisterBuildCallback`により明示的にResolveし、コンストラクタ実行(=購読開始)を強制する必要がある。
 
+本クラスの責務は「決定入力→Editシーンへの遷移」のみに意図的に限定している。戦闘終了演出表示中に他の入力(Escキーによるポーズ開始等)を抑止する処理は本クラスには持たせず、各入力の発生元側([BattlePauseCursorSystem](BattlePauseCursorSystem.md)等)が[BattleResultState](BattleResultState.md).`Result`を直接参照して自分自身の判断で抑止する設計とした(レビュー指摘により明記。理由: 「結果画面表示中に何を無効化すべきか」は入力の種類ごとに異なり、本クラスが一元的に把握・管理する情報ではないため、各入力の管理主体に判断を委ねる方が責務が明確になる)。
+
 ## フィールド/プロパティ
 - 保持フィールド無し(コンストラクタで受け取った`battleResultState`/`battleResultService`はローカル変数のクロージャとして購読ハンドラ内に閉じ込め、フィールドとしては保持しない)。
 

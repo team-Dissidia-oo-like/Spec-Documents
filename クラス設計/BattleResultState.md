@@ -29,8 +29,10 @@ public class BattleResultState
 ## 用途
 - [BattleResult_ViewModel](BattleResult_ViewModel.md)が`Result`を購読し、演出表示のトリガーとして使う。
 - [BattleResultManager](BattleResultManager.md)が`Result.CurrentValue`を参照し、決定入力を受けた際に遷移してよいか(勝敗が確定済みか)を判定する。
+- [BattlePauseCursorSystem](BattlePauseCursorSystem.md)が`Result.CurrentValue`を参照し、戦闘終了演出表示中にEscキーでポーズを開始してしまわないよう判定する(No.147で追加)。
 
 ## 協働クラス
 - [BattleInitializer](BattleInitializer.md) — `Notify`の唯一の呼び出し元。
 - [BattleResult_ViewModel](BattleResult_ViewModel.md) — `Result`の購読元。
 - [BattleResultManager](BattleResultManager.md) — `Result.CurrentValue`の参照元。
+- [BattlePauseCursorSystem](BattlePauseCursorSystem.md) — `Result.CurrentValue`の参照元(ポーズ開始抑止の判定)。
