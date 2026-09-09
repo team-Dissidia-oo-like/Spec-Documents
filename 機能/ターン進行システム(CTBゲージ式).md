@@ -68,6 +68,9 @@ classDiagram
     }
     class BattleLoop
     class BuffDispelAndDelayAbilityDataAsset
+    class TotalDamagePopupState {
+        +ReadOnlyReactiveProperty~bool~ IsVisible
+    }
 
     TurnManager --> BattleMemberManager : キャラ一覧を取得
     TurnManager --> TurnOrderCalculator : 行動順計算を委譲
@@ -78,6 +81,7 @@ classDiagram
     Turn_ParentView --> Turn_ViewModel : 表示更新
     Turn_ParentView --> TurnManager : IsTurnDisplayReadyを更新
     Turn_ParentView --> TurnNode_ChildView : ActorDied購読、OnActorDiedで即時退場
+    Turn_ParentView --> TotalDamagePopupState : IsVisibleを購読し退場アニメーション開始を待つ
     TurnNode_ChildView ..> CharacterStatus : CurrentHp購読
     BattleLoop --> TurnManager : AdvanceTurn/EndTurnを直接呼び出す
     BuffDispelAndDelayAbilityDataAsset --> TurnOrderCalculator : Delay()を呼ぶ
@@ -88,6 +92,7 @@ classDiagram
 - [`TurnNode`](../クラス設計/TurnNode.md): 1件分の行動順を表す値オブジェクト(`Actor`, `TurnOrder`)。
 - [`TurnManager`](../クラス設計/TurnManager.md): [BattleMemberManager](../クラス設計/BattleMemberManager.md)と`TurnOrderCalculator`を束ね、先読みリスト`UpcomingTurns`を`ReadOnlyReactiveProperty`として公開。`TurnEnded`イベントで手番終了を他機能(バフ・デバフなど)に通知する。
 - [`CharacterStatus`](../クラス設計/CharacterStatus.md): `NextTurnCount`(ゲージ値)、`Speed`、`Attack`、`Defense`等のステータスを保持。
+- [`TotalDamagePopupState`](../クラス設計/TotalDamagePopupState.md): 終了時合計ダメージポップアップの表示中フラグを保持する([#165](https://app.notion.com/p/3d65414bc8b781cba61aff2e71354c1d)で追加)。[アビリティモーション再生とダメージ表示](アビリティモーション再生とダメージ表示.md)側の`DamagePopup_ParentView`が更新し、`Turn_ParentView`が退場アニメーション開始のゲートに使う。
 
 ## ゲージ計算のアルゴリズム (AdvanceToNextActor)
 各キャラについて「閾値(100)に届くまでの残りtick数」 = `(100 - gauge) / speed` を計算し、最小tickのキャラが次の行動者となる。同tickなら速度が高い方を優先。行動者確定後、全キャラのゲージをそのtick数分進める。
@@ -199,6 +204,33 @@ sequenceDiagram
 - [`Turn_ParentView`](../クラス設計/Turn_ParentView.md)は各ノード生成時(`CreateNode`)に一度だけ`ActorDied`を購読し、発火したら`ShiftNodes`(通常のターン消化)と同じ拡大+フェードアウトのアニメーション(`BuildExitSequence`として共通化)を再生したうえで、そのノードを`_instances`から取り除き後続を詰める(`RemoveAndCloseGap`)。
 - **この詰め直しは近似値であることに注意**: `TurnOrderCalculator`のゲージ計算アルゴリズム上、ある候補が除外されると以降の当選タイミング(tick数)自体が変わりうるため、死亡ノードを取り除いて後続を単純に1つずつ詰めた結果は、次に`Simulate`を再計算した場合の「真の」並び順と厳密には一致しない場合がある。ただし実際に行動するキャラは`AdvanceToNextActor`側で保証済みであり、この差分は次の`EndTurn`での`RefreshUpcomingTurns`によって自然に補正されるため、View表示上の一時的な近似として許容している(2026-09-07、ユーザー承認済み)。
 - `ShiftRemainingAndSpawnNewest`の末尾ノード生成は、通常の1件だけでなく`RemoveAndCloseGap`で事前に減った分もまとめて補充できるよう「不足数ぶんループ」する形に一般化されている(`Turn_ParentView.cs`)。
+
+## 終了時合計ダメージポップアップ待ち(ターン順ストリップ) — [#165](https://app.notion.com/p/3d65414bc8b781cba61aff2e71354c1d)で追加
+ターン消化時の退場アニメーション([`ShiftNodes`](../クラス設計/Turn_ParentView.md))は`UpcomingTurns`の更新(`EndTurn`)に連動して開始する。一方、[アビリティモーション再生とダメージ表示](アビリティモーション再生とダメージ表示.md)側の終了時合計ダメージポップアップ(「Total Damage」表示)も同じ`AbilityMotionState.OnMotionFinished`を起点に生成されるため、何も対策しなければポップアップの表示中にターンアイコンの退場が先に始まってしまう。これを避けるため、[`TotalDamagePopupState`](../クラス設計/TotalDamagePopupState.md)経由でポップアップの表示状態を共有し、消滅を待ってから退場アニメーションを開始する。既存の`IsTurnDisplayReady`/[`BattleMenuManager`](../クラス設計/BattleMenuManager.md).`IsAbilityMenuHidden`と同型の「Viewが完了をNotifyし、別の消費者が待つ」パターンを踏襲している。
+
+```mermaid
+sequenceDiagram
+    participant AMS as AbilityMotionState
+    participant Popup as DamagePopup_ParentView
+    participant State as TotalDamagePopupState
+    participant TPV as Turn_ParentView
+
+    Note over AMS,TPV: ここからNo.165のスコープ
+    AMS-->>Popup: OnMotionFinished(対象別合計ダメージ)
+    Popup->>State: NotifySpawned() (対象ごとに合計ポップアップ生成のたび)
+    AMS-->>TPV: (BattleLoop経由でEndTurn→UpcomingTurns更新)
+    TPV->>TPV: ShiftNodes: IsVisible.CurrentValueがtrueの間は退場アニメーション開始を待つ
+    Popup->>Popup: 表示秒数(既定2.2秒)経過後、DamagePopup_Viewが自壊
+    Popup->>State: NotifyDisappeared() (自壊直前)
+    State-->>TPV: IsVisibleがfalseに変化
+    TPV->>TPV: さらに_totalDamagePopupExitDelay秒(既定1.5秒)待って退場アニメーション開始
+    Note over AMS,TPV: ここまでNo.165のスコープ
+```
+
+- 合計ポップアップが表示されない(単発ヒットの)ターン消化では`IsVisible`が最初からfalseのため、待たずに即座に退場アニメーションを開始する(この機能追加前と挙動は変わらない)。
+- 消滅した瞬間に退場アニメーションを始めると間が詰まって見えるため、`Turn_ParentView._totalDamagePopupExitDelay`(既定1.5秒)でさらに余白を空けている(検証時のフィードバックにより追加)。
+- この待機は`ShiftNodes`(通常のターン消化)のみに適用され、戦闘不能による即時退場(`OnActorDied`、上記「戦闘不能キャラの即時退場」節参照)には適用しない。
+- `IsVisible`の購読は`.AddTo(this)`で`Turn_ParentView`のライフタイムに紐付けている。これにより、演出待機中にシーン遷移等でこのGameObjectが破棄された場合でも、購読が残り続けて破棄済みのノードに対してコールバックが発火する事故を防いでいる(PRレビューで指摘され追加)。
 
 ## 未実装として残っている部分
 特になし。過去に既知の課題としてあった`Advance`の残ターン計算の不一致は下記の通りNo.91で解決済み。
