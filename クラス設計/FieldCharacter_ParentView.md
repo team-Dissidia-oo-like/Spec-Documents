@@ -6,29 +6,62 @@ defined_file: Assets/Project/Scripts/Battle/Views/FieldCharacter_ParentView.cs
 # FieldCharacter_ParentView
 
 ## 概要
-- 戦闘開始時、味方/敵の仮オブジェクトをInspectorで設定した座標(`_allySlotPositions`/`_enemySlotPositions`)にInstantiateするだけの簡易MonoBehaviour。出現演出そのもの(アニメーション)は未実装で、配置が終わり次第即座に完了を通知する。
-- 生成した敵オブジェクトのTransformは`EnemyTransforms`として公開し、EnemyStatus_ParentViewが頭上UIの追従先として参照する。また、CharacterStatusから対応する配置済みTransformを解決する`TryGetTransform`を公開し、DamagePopup_ParentViewがダメージポップアップの表示位置解決に、[BattleMenu_ParentView](BattleMenu_ParentView.md)がターゲットカーソルの追従先解決に使う(いずれも味方・敵いずれのCharacterStatusでも解決できる。No.130でBattleMenu_ParentViewからの利用を追加)。
+- 戦闘開始時の味方/敵の出現演出全体をオーケストレーションするMonoBehaviour。味方はカメラに映らない座標から出現位置へ移動する入場演出、敵は[BattleIntroCamera_View](BattleIntroCamera_View.md)によるカメラズームに合わせて出現する演出をそれぞれ`Construct`から起動する非同期処理として実行し、完了したら`BattleIntro_ViewModel.NotifyIntroFinished()`を呼ぶ。
+- 生成した敵オブジェクトのTransformは`EnemyTransforms`として公開し、EnemyStatus_ParentViewが頭上UIの追従先として参照する。また、CharacterStatusから対応する配置済みTransformを解決する`TryGetTransform`を公開し、DamagePopup_ParentViewがダメージポップアップの表示位置解決に、[BattleMenu_ParentView](BattleMenu_ParentView.md)がターゲットカーソルの追従先解決に使う(いずれも味方・敵いずれのCharacterStatusでも解決できる。No.130でBattleMenu_ParentViewからの利用を追加)。これらは演出完了(`IsIntroFinished`)後にのみ呼ばれる前提のため、敵の実体を演出後半までInstantiateしなくても問題ない。
 
 ## 各メソッドの解説
 
 ### Construct
-- `[Inject]`が付与されたpublicメソッド。`_allySlotPositions`/`_enemySlotPositions`の件数がviewModel.AllyCount/EnemyCountに対して不足していればエラーログを出して打ち切る。十分な件数があれば、味方分・敵分それぞれCreateNodeで仮オブジェクトを生成し(味方は`_allyTransforms`に、敵は`_enemyTransforms`に追加)、最後にviewModel.NotifyIntroFinished()を呼ぶ。
+- `[Inject]`が付与されたpublicメソッド。`_allySlotPositions`/`_enemySlotPositions`の件数がviewModel.AllyCount/EnemyCountに対して不足していればエラーログを出して打ち切る。十分な件数があれば、味方分の仮オブジェクトをカメラに映らない開始位置(`_allyEntryOffset`だけスロット位置からずらした座標)へInstantiateし、`PlayIntroAsync()`を`UniTaskVoid`として起動する(呼び出し自体はawaitしない)。
 - VContainerがこのMonoBehaviourをシーン上で解決する際、DIコンテナ構築時に1回だけ自動的に呼び出す。
 - 引数
   - viewModel: [BattleIntro_ViewModel](BattleIntro_ViewModel.md)(配置すべき味方/敵の人数AllyCount/EnemyCount、完了通知メソッドNotifyIntroFinishedを持つ)がDIされる
+  - introCamera: [BattleIntroCamera_View](BattleIntroCamera_View.md)(敵の出現に合わせたカメラズーム・引き・復帰を担当)がDIされる
+
+### PlayIntroAsync
+- private。`PlayAllyEntryAsync` → `PlayEnemyEntryAsync`の順にawaitし、両方完了したら`viewModel.NotifyIntroFinished()`を呼ぶ。演出全体の進行順序を1箇所にまとめる役割を持つ。
+- Constructの最後で`UniTaskVoid`として起動される(1回のみ)。
+- 引数
+  - なし
+
+### PlayAllyEntryAsync
+- private。生成済みの味方オブジェクト(`_allyTransforms`)ごとに、対応する`EntryMotion_ChildView.PlayJumpIn()`を発火(完了を待たない)しつつ、DOTweenでスロット位置(`_allySlotPositions[i]`)へ`_allyEntryDuration`秒かけて移動させる。全員分の移動Tweenの完了を`UniTask.WhenAll`で待つ。
+- `PlayIntroAsync`の最初のフェーズとして呼ばれる。
+- 引数
+  - なし
+
+### PlayEnemyEntryAsync
+- private。`_introCamera.ZoomToEnemyAsync(敵0番目のワールド座標)`を待ってから、敵の仮オブジェクトを`CreateNode`で全員同時にInstantiateする(このタイミングで初めて`_enemyTransforms`が埋まる)。続けて`_introCamera.PullBackAsync()`を待ち、生成済みの敵全員の`EntryMotion_ChildView.PlayRoarAsync()`を`UniTask.WhenAll`で並列に待ち、最後に`_introCamera.ReturnToDefaultAsync()`を待つ。
+- `PlayIntroAsync`の2番目のフェーズ(味方入場完了後)として呼ばれる。
+- 引数
+  - なし
+
+### OnMotionRequested
+- ActorIdから行為者のTeam/PartyIndexを引き、対応するModel子オブジェクトのAbilityMotion_ChildViewへ再生を委ねる。No.107での変更なし。
+- `abilityMotionState.OnMotionRequested`の購読コールバックとして、Construct内で購読設定される。
+- 引数
+  - request: 行為者ID・モーションState名・アビリティ名を持つAbilityMotionRequest
 
 ### CreateNode
-- private。prefabを`_nodeRoot`配下にInstantiateし、そのtransform.localPositionにpositionを設定して、生成したtransformを返す。
-- Construct内の2つのforループから、味方は`_allyNodePrefab`と`_allySlotPositions[i]`で、敵は`_enemyNodePrefab`と`_enemySlotPositions[i]`でそれぞれ繰り返し呼ばれる。
+- private。prefabを`_nodeRoot`配下にInstantiateし、そのtransform.localPositionにpositionを設定して、生成したtransformを返す。No.107での変更なし(呼び出しタイミングのみ、味方はConstruct内即時・敵はPlayEnemyEntryAsync内に変更)。
+- 味方の初期Instantiate(Construct内)、および`PlayEnemyEntryAsync`内の敵Instantiateから呼ばれる。
 - 引数
   - prefab: 生成する仮オブジェクトのプレハブ(`_allyNodePrefab`または`_enemyNodePrefab`)
   - position: Inspectorで設定されたそのインデックスに対応するローカル座標(`_allySlotPositions[i]`または`_enemySlotPositions[i]`)
 
 ### TryGetTransform
-- public。引数のcharacter.Teamに応じて`_enemyTransforms`/`_allyTransforms`のどちらを見るかを決め、character.PartyIndexに対応する要素があればtransformへ出力してtrueを返す。範囲外ならfalseを返す(`FieldCharacter_ParentView.cs:96-107`)。
-- OnMotionRequested(行為者のTransform解決)、DamagePopup_ParentView.SpawnPopup(被弾したキャラクターのTransform解決)、[BattleMenu_ParentView](BattleMenu_ParentView.md).UpdateEnemyTargetCursor(選択中の敵ターゲットのTransform解決、No.130で追加)から呼ばれる。
+- public。引数のcharacter.Teamに応じて`_enemyTransforms`/`_allyTransforms`のどちらを見るかを決め、character.PartyIndexに対応する要素があればtransformへ出力してtrueを返す。範囲外ならfalseを返す(`FieldCharacter_ParentView.cs:96-107`)。No.107での変更なし。
+- OnMotionRequested(行為者のTransform解決)、DamagePopup_ParentView.SpawnPopup(被弾したキャラクターのTransform解決)、[BattleMenu_ParentView](BattleMenu_ParentView.md).UpdateEnemyTargetCursor(選択中の敵ターゲットのTransform解決、No.130で追加)から呼ばれる。いずれもBattleLoop開始後(=演出完了後)にのみ呼ばれるため、敵の実体InstantiateがPlayEnemyEntryAsyncまで遅延していても問題ない。
 - 引数
   - character: Transformを解決したいCharacterStatus(味方・敵いずれも可)
 
-## 未実装として残っている部分
-実際の入場アニメーション自体(出現演出のアニメーション化)は未実装。配置座標への`Instantiate`が終わった時点を「演出完了」とみなす簡易実装になっている。詳細は[戦闘開始演出(完了通知基盤)](../機能/戦闘開始演出(完了通知基盤).md)参照。
+## 用途
+`BattleLifetimeScope`がシーン上のインスタンスをDIコンテナに登録し(`RegisterComponentInHierarchy<FieldCharacter_ParentView>()`)、`BattleInitializer`のエントリーポイント初期化時にDI解決される。
+
+## 協働クラス
+- [BattleIntro_ViewModel](BattleIntro_ViewModel.md) — 配置すべき人数の取得元、完了通知の送信先
+- [BattleIntroCamera_View](BattleIntroCamera_View.md) — 敵出現に合わせたカメラズーム・引き・復帰の委譲先(No.107で追加)
+- [AbilityMotionState](AbilityMotionState.md) — アビリティモーション再生要求の購読元
+- [BattleMemberManager](BattleMemberManager.md) — 行為者CharacterStatusの解決元
+- [EnemyStatus_ParentView](EnemyStatus_ParentView.md) — `EnemyTransforms`を頭上UIの追従先として参照
+- [DamagePopup_ParentView](DamagePopup_ParentView.md) / [BattleMenu_ParentView](BattleMenu_ParentView.md) — `TryGetTransform`でキャラクターのTransformを解決
