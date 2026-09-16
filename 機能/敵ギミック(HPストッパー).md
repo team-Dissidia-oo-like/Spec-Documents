@@ -3,15 +3,17 @@
 ## 概要
 敵のHPが指定した下限値まで減ったらそこで止まり、解除条件を満たすまでそれ以上減らなくなる(=倒せなくなる)ギミック。チケット[#175](https://app.notion.com/p/3dd5414bc8b781579518fb17ca5e502c)で実装され、ミッションギミック全般を扱う親チケット[#170](https://app.notion.com/p/3d65414bc8b7800b8108f413a61f5dfe)配下の最初の1つにあたる。
 
-ストッパー本体(HP下限へのクランプ・解除状態の保持・解除判定の駆動)は共通クラスとして1箇所に実装し、**敵ごとに変わるのは解除条件だけ**になるよう切り出してある。解除条件は抽象ScriptableObject[HpStopperReleaseCondition](../クラス設計/HpStopperReleaseCondition.md)を継承した派生クラスとして個別に記述し、アセットとして[EnemyDataAsset](../クラス設計/EnemyDataAsset.md)から参照する。この「抽象ScriptableObject + 派生クラスで個別ロジック」という構成は、[AbilityDataAsset](../クラス設計/AbilityDataAsset.md).`ApplyAdditionalEffect`や[StatusEffectDataAsset](../クラス設計/StatusEffectDataAsset.md).`OnApplied`で既に使われているパターンを踏襲したもの。
+ストッパー本体(HP下限へのクランプ・解除状態の保持・解除判定の駆動)は共通クラスとして実装し、**敵ごとに変わるのは解除条件だけ**になるよう切り出してある。解除条件は抽象ScriptableObject[HpStopperReleaseCondition](../クラス設計/HpStopperReleaseCondition.md)を継承した派生クラスとして個別に記述し、アセットとして[EnemyDataAsset](../クラス設計/EnemyDataAsset.md)から参照する。この「抽象ScriptableObject + 派生クラスで個別ロジック」という構成は、[AbilityDataAsset](../クラス設計/AbilityDataAsset.md).`ApplyAdditionalEffect`や[StatusEffectDataAsset](../クラス設計/StatusEffectDataAsset.md).`OnApplied`で既に使われているパターンを踏襲したもの。
+
+解除条件が見るのは**受けた攻撃の属性**(`AttributeType`・`AttackType`)であり、バフ・デバフの付与状況ではない。そのため解除判定は「ストッパーを持つ敵が攻撃対象に含まれたアビリティが実行されたとき」にだけ走る。
 
 ```mermaid
 sequenceDiagram
     participant BMM as BattleMemberManager
     participant Enemy as EnemyDataAsset
     participant CS as CharacterStatus
+    participant BLoop as BattleLoop
     participant Exec as AbilityExecutor
-    participant SEM as StatusEffectManager
     participant AMS as AbilityMotionState
     participant HSM as HpStopperManager
     participant Cond as HpStopperReleaseCondition
@@ -19,16 +21,16 @@ sequenceDiagram
 
     Note over BMM,TM: ここからNo.175のスコープ
 
-    BMM->>Enemy: HpStopper(HpStopperSetting)を読む
+    BMM->>Enemy: HpStopper設定を読む
     BMM->>CS: ReleaseConditionが設定済みならHpStopperを生成して代入
 
-    Exec->>SEM: TriggeredDebuffs を TryApply
-    Exec->>AMS: RequestMotion(hits)
+    BLoop->>Exec: Execute(ability, actor, ...)
+    Exec->>AMS: RequestMotion(Attribute, AttackType, hits)
     AMS->>HSM: OnMotionRequested 通知
     activate HSM
-    HSM->>Cond: ShouldRelease(owner, statusEffectManager)
-    Cond-->>HSM: 条件を満たすなら true
-    HSM->>CS: HpStopper.TryRelease で解除(IsReleased = true)
+    HSM->>Cond: ShouldRelease(owner, attack)
+    Cond-->>HSM: 属性が一致すれば true
+    HSM->>CS: HpStopper へ解除予約を立てる(まだ解除しない)
     deactivate HSM
 
     AMS->>CS: ApplyDamage(damage)
@@ -36,12 +38,12 @@ sequenceDiagram
     CS->>CS: 未解除ならStopHp、解除済みなら0を下限にクランプ
     deactivate CS
 
-    TM->>HSM: TurnEnded(actor) 発火
+    AMS-->>BLoop: OnMotionFinished
+    BLoop->>HSM: CommitPendingReleases()
     activate HSM
-    HSM->>Cond: ShouldRelease(owner, statusEffectManager)
-    Cond-->>HSM: 条件を満たすなら true
-    HSM->>CS: HpStopper.TryRelease で解除
+    HSM->>CS: 予約済みの解除を確定(IsReleased = true)
     deactivate HSM
+    BLoop->>TM: EndTurn(actor)
 
     Note over BMM,TM: ここまでNo.175のスコープ
 ```
@@ -51,25 +53,33 @@ sequenceDiagram
 classDiagram
     class HpStopperReleaseCondition {
         <<abstract>>
-        +ShouldRelease(owner, statusEffectManager) bool
+        +ShouldRelease(owner, attack) bool
     }
-    class DebuffAppliedReleaseCondition {
-        -DebuffDataAsset _requiredDebuff
-        +ShouldRelease(owner, statusEffectManager) bool
+    class AttackAttributeReleaseCondition {
+        -bool _requireAttribute
+        -AttributeType _attribute
+        -bool _requireAttackType
+        -AttackType _attackType
+        +ShouldRelease(owner, attack) bool
+    }
+    class HpStopperAttackInfo {
+        +AttributeType Attribute
+        +AttackType AttackType
     }
     class HpStopperSetting {
         +int StopHp
         +HpStopperReleaseCondition ReleaseCondition
     }
     class EnemyDataAsset {
-        +string _informationText
         +List~AbilityDataAsset~ Abilities
         +HpStopperSetting HpStopper
     }
     class HpStopper {
         +int StopHp
         +bool IsReleased
-        +TryRelease(owner, statusEffectManager) bool
+        +bool HasPendingRelease
+        +MarkPendingReleaseIfSatisfied(owner, attack)
+        +CommitPendingRelease() bool
         +GetHpFloor() int
     }
     class CharacterStatus {
@@ -78,34 +88,34 @@ classDiagram
         +ApplyDamage(amount)
     }
     class HpStopperManager {
-        -EvaluateAll()
+        +CommitPendingReleases() bool
+    }
+    class AbilityMotionState {
+        +OnMotionRequested: Observable~AbilityMotionRequest~
+        +OnMotionFinished: Observable~IReadOnlyList~
+    }
+    class BattleLoop {
+        -RunAsync(cancellation)
     }
     class BattleMemberManager {
         +IReadOnlyList~CharacterStatus~ Characters
     }
-    class AbilityMotionState {
-        +OnMotionRequested: Observable~AbilityMotionRequest~
-        +NotifyHit()
-    }
     class TurnManager {
-        +TurnEnded: Action~CharacterStatus~
-    }
-    class StatusEffectManager {
-        +GetBuffState(characterId) ICharacterBuffState
+        +EndTurn(actor)
     }
 
-    HpStopperReleaseCondition <|-- DebuffAppliedReleaseCondition
+    HpStopperReleaseCondition <|-- AttackAttributeReleaseCondition
+    HpStopperReleaseCondition ..> HpStopperAttackInfo : 引数として受け取る
     HpStopperSetting --> HpStopperReleaseCondition : ReleaseCondition
     EnemyDataAsset *-- HpStopperSetting : HpStopper
     CharacterStatus o-- HpStopper : HpStopper
     HpStopper --> HpStopperReleaseCondition : ShouldRelease()
     BattleMemberManager --> CharacterStatus : HpStopperを生成して代入
     HpStopperManager --> BattleMemberManager : Characters
-    HpStopperManager --> HpStopper : TryRelease()
+    HpStopperManager --> HpStopper : MarkPendingReleaseIfSatisfied() / CommitPendingRelease()
     HpStopperManager ..> AbilityMotionState : OnMotionRequested購読
-    HpStopperManager ..> TurnManager : TurnEnded購読
-    HpStopperManager --> StatusEffectManager : 解除条件へ引き渡す
-    DebuffAppliedReleaseCondition --> StatusEffectManager : GetBuffState()
+    BattleLoop --> HpStopperManager : CommitPendingReleases()
+    BattleLoop --> TurnManager : EndTurn()
 ```
 
 ## データ定義層(MasterSO)
@@ -113,22 +123,24 @@ classDiagram
 
 **「ストッパー無し」の表現方法**には`ReleaseCondition == null`を使う。Unityは`[Serializable]`なクラス型フィールドをnullのまま保持しないため、`HpStopperSetting`そのもののnull判定では「未設定」を表現できない。一方で`ScriptableObject`参照である`ReleaseCondition`は未設定のままnullを取れるので、こちらを判定に使っている。「解除条件が無いストッパー(=絶対に解除されない)」は仕様として不要と判断したため、この兼用で困る場面は無い。
 
-[HpStopperReleaseCondition](../クラス設計/HpStopperReleaseCondition.md)は解除条件の抽象基底クラス。`[CreateAssetMenu]`は付けず、アセットとして作成されるのは派生クラス側のみ([StatusEffectDataAsset](../クラス設計/StatusEffectDataAsset.md)と同じ方針)。公開するのは`ShouldRelease(owner, statusEffectManager)`1つだけで、派生クラスはこれをオーバーライドして条件を書く。
+[HpStopperReleaseCondition](../クラス設計/HpStopperReleaseCondition.md)は解除条件の抽象基底クラス。`[CreateAssetMenu]`は付けず、アセットとして作成されるのは派生クラス側のみ([StatusEffectDataAsset](../クラス設計/StatusEffectDataAsset.md)と同じ方針)。公開するのは`ShouldRelease(owner, attack)`1つだけで、派生クラスはこれをオーバーライドして条件を書く。
 
 ```csharp
 public abstract class HpStopperReleaseCondition : ScriptableObject
 {
-    // 解除条件を満たしていればtrueを返す。HpStopperManagerが解除判定タイミングごとに呼ぶ
-    public abstract bool ShouldRelease(CharacterStatus owner, StatusEffectManager statusEffectManager);
+    // 受けた攻撃の情報を見て、解除条件を満たしていればtrueを返す。HpStopperが被弾のたびに呼ぶ
+    public abstract bool ShouldRelease(CharacterStatus owner, HpStopperAttackInfo attack);
 }
 ```
 
-引数の渡し方は、コンテキストオブジェクトを新設せず依存を直接引数で渡す形にした。[StatusEffectDataAsset](../クラス設計/StatusEffectDataAsset.md).`OnApplied(target, statusEffectManager)`と同じ形であり、条件側が必要とする情報が増えた時点で引数を足せばよいと判断したため。
+第2引数の[HpStopperAttackInfo](../クラス設計/HpStopperAttackInfo.md)は、受けた攻撃の`AttributeType`と`AttackType`だけを持つ小さな`readonly struct`。[AbilityDataAsset](../クラス設計/AbilityDataAsset.md)そのものを渡さないのは、解除条件が参照してよい情報を属性2つに絞り、アビリティの威力・対象種別といった無関係な情報へ手が届かないようにするため。
 
-[DebuffAppliedReleaseCondition](../クラス設計/DebuffAppliedReleaseCondition.md)は派生クラスの実装例で、指定したデバフが対象に付与されていたら解除する。既存の[StatusEffectManager](../クラス設計/StatusEffectManager.md).`GetBuffState(characterId)`が返す`ICharacterBuffState`の`HasDebuff`をそのまま使う。
+[AttackAttributeReleaseCondition](../クラス設計/AttackAttributeReleaseCondition.md)は派生クラスの実装例で、指定した属性・攻撃タイプの攻撃を受けたら解除する。`AttributeType`と`AttackType`はそれぞれ「判定に使うかどうか」のbool付きで持ち、片方だけの指定(例:「攻撃タイプは問わず火属性なら解除」)も、両方指定したAND判定もできる。
+
+`AttributeType`には`None`があるので「未指定」を`None`で表現することもできるが、`AttackType`側には該当する値が無い(`Melee`/`Ranged`/`Magic`の3値のみ)。両者で表現方法が食い違うと設定時に迷うため、どちらもboolフラグで揃えている。
 
 ## ランタイム層(Model)
-[HpStopper](../クラス設計/HpStopper.md)はストッパーのランタイム状態(`StopHp`と`IsReleased`)を保持するプレーンC#クラス。[CharacterStatus](../クラス設計/CharacterStatus.md)が`HpStopper`プロパティとして1つだけ保持し、ストッパーを持たない味方・敵ではnullのままになる。
+[HpStopper](../クラス設計/HpStopper.md)はストッパーのランタイム状態(`StopHp`・`IsReleased`・`HasPendingRelease`)を保持するプレーンC#クラス。[CharacterStatus](../クラス設計/CharacterStatus.md)が`HpStopper`プロパティとして1つだけ保持し、ストッパーを持たない味方・敵ではnullのままになる。
 
 [CharacterStatus](../クラス設計/CharacterStatus.md).`ApplyDamage`は、従来の「0未満にならないようクランプ」を「HP下限値でクランプ」に一般化する。下限値は[HpStopper](../クラス設計/HpStopper.md).`GetHpFloor()`が返し、ストッパー未設定または解除済みなら0になるため、ストッパーを持たないキャラクターの挙動は従来と変わらない。
 
@@ -149,23 +161,22 @@ public void ApplyDamage(int amount)
 
 [BattleMemberManager](../クラス設計/BattleMemberManager.md).`BuildCharacters`は、敵の[CharacterStatus](../クラス設計/CharacterStatus.md)を組み立てる際に[EnemyDataAsset](../クラス設計/EnemyDataAsset.md).`HpStopper`から[HpStopper](../クラス設計/HpStopper.md)インスタンスを生成して代入する。`ReleaseCondition`が未設定ならnullを代入し、ストッパー無しとして扱う。プレイヤー側は生成しない(今回は敵専用のギミックのため)。
 
-## 解除判定の駆動(HpStopperManager)
-[HpStopperManager](../クラス設計/HpStopperManager.md)は、解除条件の評価タイミングを一元的に駆動するModel。[CharacterStatus](../クラス設計/CharacterStatus.md)自身に評価させない理由は、条件が[StatusEffectManager](../クラス設計/StatusEffectManager.md)などの他Modelを必要とするのに対し、[CharacterStatus](../クラス設計/CharacterStatus.md)は他のシステムへの依存を持たない純粋な状態保持クラスとして保たれており、そこにマネージャ参照を持ち込みたくないため。
+## 解除判定の流れ(予約 → 確定の2段構え)
+解除は「予約」と「確定」の2段階に分かれている。**解除の契機になった攻撃のダメージ自体はストッパーに止められ、通るのは次の攻撃から**という仕様を満たすためで、条件を満たした瞬間に`IsReleased`を立ててしまうと、同じアビリティのダメージが下限を割り込んでしまう。
 
-評価タイミングは以下の2つ。
+1. **予約** — [HpStopperManager](../クラス設計/HpStopperManager.md)が[AbilityMotionState](../クラス設計/AbilityMotionState.md).`OnMotionRequested`を購読し、そのアビリティの攻撃対象に含まれる敵のうち未解除のストッパーを持つものについて`ShouldRelease`を評価する。満たしていれば`HasPendingRelease`を立てるだけで、`IsReleased`はまだ`false`のまま。`OnMotionRequested`はダメージがHPへ反映される前に発火するため、この時点ではまだ下限値は`StopHp`のままになる。
+2. **確定** — [BattleLoop](../クラス設計/BattleLoop.md)がモーション完了(`OnMotionFinished`)を待った後、`TurnManager.EndTurn`を呼ぶ前に[HpStopperManager](../クラス設計/HpStopperManager.md).`CommitPendingReleases()`を明示的に呼ぶ。ここで初めて`IsReleased`が`true`になり、以降のダメージは下限0でクランプされる。
 
-- **[AbilityMotionState](../クラス設計/AbilityMotionState.md).`OnMotionRequested`** — [AbilityExecutor](../クラス設計/AbilityExecutor.md).`Execute`はデバフ付与・`ApplyAdditionalEffect`を済ませてから`RequestMotion`を呼ぶため、この通知は「アビリティの付随効果が反映済み・ダメージはまだHPに未反映」という位置にあたる。ここで評価することで、「解除条件のデバフを付けるアビリティ」がその同じアビリティのダメージから解除後の扱いになる。
-- **[TurnManager](../クラス設計/TurnManager.md).`TurnEnded`** — ターン経過を条件にする派生クラス向けの定期評価点。[StatusEffectManager](../クラス設計/StatusEffectManager.md)が持続ターン減算に使っているのと同じイベント。
+確定を[BattleLoop](../クラス設計/BattleLoop.md)からの明示的な呼び出しにしているのは、`OnMotionFinished`を[BattleLoop](../クラス設計/BattleLoop.md)自身も購読しており、両者が同じイベントを購読すると購読順に依存して「確定が先か、ターン進行が先か」が変わってしまうため。呼び出し順をコード上で読み取れる形にしてある。
 
-どちらのタイミングでも、全キャラクターの[HpStopper](../クラス設計/HpStopper.md)に対して`TryRelease`を呼ぶ。`TryRelease`は解除済みなら即座に何もしないため、繰り返し呼ばれても副作用は無い。
-
-[HpStopperManager](../クラス設計/HpStopperManager.md)はコンストラクタで購読を行うだけで、他のクラスから依存注入されない。そのため[BattleLifetimeScope](../クラス設計/BattleLifetimeScope.md)では`Register`だけでは構築されず、`builder.RegisterBuildCallback(resolver => resolver.Resolve<HpStopperManager>())`で明示的に構築を強制する必要がある(`BattlePauseCursorSystem`・`BattleResultManager`と同じ扱い)。
+解除判定に必要な`AttributeType`・`AttackType`は`AbilityMotionRequest`が運ぶ。従来この構造体は`ActorId`/`AbilityName`/`MotionStateName`/`Hits`しか持っていなかったため、この2つを追加する([AbilityMotionState](../クラス設計/AbilityMotionState.md)参照)。攻撃対象の一覧は`Hits`の`TargetDamages`から取れるので、対象の受け渡しのために別のフィールドは足していない。
 
 ## スコープ外
-- **Viewでの表示。** ストッパー発動中であることを示すUI・演出は今回実装しない。
 - **ダメージ表示への反映。** [AbilityMotionState](../クラス設計/AbilityMotionState.md)の`OnHit`/`OnMotionFinished`が通知するダメージ量は計算上の値のままとし、クランプは[CharacterStatus](../クラス設計/CharacterStatus.md)のHP反映だけに閉じる。結果として、ストッパー発動中はダメージポップアップの数値とHPバーの減少量が一致しない状態になるが、これは意図した仕様。
+- **被弾回数・累計ダメージによる解除。** 今回の[AttackAttributeReleaseCondition](../クラス設計/AttackAttributeReleaseCondition.md)は「条件に合う攻撃を1回受けたら解除」のみ。回数や累計量を条件にする場合は[HpStopper](../クラス設計/HpStopper.md)側にカウンタが必要になる。
+- **バフ・デバフによる解除。** 解除条件が見るのは受けた攻撃の属性のみで、[StatusEffectManager](../クラス設計/StatusEffectManager.md)は参照しない。
+- **ターン経過による解除。** [TurnManager](../クラス設計/TurnManager.md).`TurnEnded`は購読しない。被弾を伴わない解除条件は扱えない。
 - **1体に複数段階のストッパーを持たせること。** 1体につき[HpStopper](../クラス設計/HpStopper.md)は1つまで。
 - **1体に複数の解除条件を持たせること。** AND/ORの組み合わせが必要になった場合は、[HpStopperReleaseCondition](../クラス設計/HpStopperReleaseCondition.md)の派生クラス内でその論理ごと記述する。
 - **解除されたストッパーの再発動。** `IsReleased`は一度trueになったら戻らない。
-- **ヒット単位での解除判定。** 「ストッパー発動中にN回被弾したら解除」のようにヒットごとの評価を要する条件は扱えない。必要になった時点で[HpStopperManager](../クラス設計/HpStopperManager.md)に`OnHit`の購読を足す。
 - **味方へのHPストッパー付与。** [BattleMemberManager](../クラス設計/BattleMemberManager.md)は敵側にのみ[HpStopper](../クラス設計/HpStopper.md)を生成する。[CharacterStatus](../クラス設計/CharacterStatus.md)側の仕組み自体は陣営を問わないため、必要になれば`PlayerDataAsset`側に同じ設定を足すだけで済む。

@@ -32,6 +32,8 @@ public class AbilityMotionState
 
 `AbilityHit`は集約値のみを保持する`DisplayDamage`フィールドを持たず、`TargetDamages`(対象ごとのダメージ内訳)のみを持つ。
 
+`AbilityMotionRequest`は`ActorId`/`AbilityName`/`MotionStateName`/`Hits`に加えて、そのアビリティの`Attribute : AttributeType`と`AttackType : AttackType`を持つ。これは[HpStopperManager](HpStopperManager.md)がHPストッパーの解除条件(受けた攻撃の属性で判定する)を評価するために必要な情報で、[AbilityExecutor](AbilityExecutor.md)が[AbilityDataAsset](AbilityDataAsset.md)からそのまま写して渡す(詳細は[敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。攻撃対象の一覧は`Hits`の`TargetDamages`から取れるため、対象を運ぶための専用フィールドは追加していない。
+
 ## 各メソッドの解説
 
 ### RequestMotion

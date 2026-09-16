@@ -40,6 +40,6 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Timeline/Member/Charac
 - [BattleLoop](BattleLoop.md): `Team`/`IsAlive`による勝敗判定、`Abilities`による敵AI行動決定に利用。
 - [AbilityDataAsset](AbilityDataAsset.md): `Abilities`の要素型。
 - [HpStopper](HpStopper.md): `HpStopper`の型。`ApplyDamage`のクランプ下限を`GetHpFloor()`から得る。
-- [HpStopperManager](HpStopperManager.md): `HpStopper`の解除条件を評価するために、このクラスを走査して`TryRelease`を呼ぶ側。
+- [HpStopperManager](HpStopperManager.md): 被弾時に`HpStopper`の解除条件を評価して解除予約を立て、モーション完了後に解除を確定させる側。
 - [Turn_ParentView](Turn_ParentView.md): `TurnNode.Actor`経由でこのクラスの情報(アイコン等)を表示。
 - [TurnNode_ChildView](TurnNode_ChildView.md): `CurrentHp`を購読し、0になった瞬間に`ActorDied`を発火してターン順ストリップから即座に退場する([#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0))。
