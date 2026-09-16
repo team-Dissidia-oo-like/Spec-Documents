@@ -19,8 +19,18 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Timeline/Member/Battle
 - [BattleSetupData](BattleSetupData.md)の`Players`/`Enemies`(いずれも`XxxDataPositionPair`のリスト)を1件ずつ[CharacterStatus](CharacterStatus.md)に変換する(`BattleMemberManager.cs:15-39`)。
 - プレイヤー側は`CharacterTeam.Player`、エネミー側は`CharacterTeam.Enemy`を渡してコンストラクタを呼び、`Id`/`Name`/`Icon`/`Speed`/`Attack`/`Defense`/`HP`をマスターデータ(`_playerData`/`_enemyData`)からそのままコピーする。
 - コンストラクタ引数に含まれない残りのプロパティ(`AttributeResistance`・`AttackTypeResistance`・`Abilities`・`PartyIndex`)はオブジェクト初期化子で設定する。`PartyIndex`には`XxxDataPositionPair`側の配置スロット(`_position`)を渡しており、これが[CharacterStatus](CharacterStatus.md)側で「Edit画面での配置スロット」として説明されている値の入力元にあたる。
+- エネミー側に限り、[EnemyDataAsset](EnemyDataAsset.md).`HpStopper`([HpStopperSetting](HpStopperSetting.md))から[HpStopper](HpStopper.md)を生成して`HpStopper`プロパティへ代入する。プレイヤー側では生成せず、HPストッパーは敵専用のギミックになっている([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
+
+### CreateHpStopper(setting) (static)
+- [HpStopperSetting](HpStopperSetting.md)の`ReleaseCondition`が未設定(null)なら`null`を返し、「この敵にはHPストッパーが無い」ことを表す。設定済みなら`StopHp`と`ReleaseCondition`を渡して[HpStopper](HpStopper.md)を生成する。
+- 「ストッパー無し」の判定に`ReleaseCondition`のnullを使う理由は[HpStopperSetting](HpStopperSetting.md)側に記載。
+- 引数
+  - `setting : HpStopperSetting`: [EnemyDataAsset](EnemyDataAsset.md)から読み取ったHPストッパー設定。
 
 ## 協働クラス
 - [BattleSetupData](BattleSetupData.md): 構築元データ。コンストラクタで受け取る。
 - [CharacterStatus](CharacterStatus.md): このクラスが構築・保持する対象。
 - [TurnManager](TurnManager.md) / [BattleLoop](BattleLoop.md): `Characters`を注入されて参照する主な利用側。
+- [EnemyDataAsset](EnemyDataAsset.md) / [HpStopperSetting](HpStopperSetting.md): HPストッパー設定の読み取り元。
+- [HpStopper](HpStopper.md): 敵の[CharacterStatus](CharacterStatus.md)へ代入するために生成するランタイム表現。
+- [HpStopperManager](HpStopperManager.md): `Characters`を注入され、`HpStopper`の解除条件を評価する側。
