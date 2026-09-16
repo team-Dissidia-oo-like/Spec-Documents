@@ -13,7 +13,7 @@ defined_file: Assets/Project/Scripts/MasterSO/Character/EnemyDataAsset.cs
 ## フィールド/プロパティ
 - `_informationText : string` — Edit画面のEnemyInformation画面で表示する敵の説明文。
 - `Abilities : List<AbilityDataAsset>`(デフォルト空リスト) — この敵が使用可能なアビリティ一覧。
-- `HpStopper : HpStopperSetting` — 敵ギミック「HPストッパー」の設定(停止HP値と解除条件アセット)。`ReleaseCondition`が未設定ならこの敵にストッパーは無いものとして扱われる。プレイヤー側にはこのフィールドが無く、HPストッパーは敵専用のギミックになっている([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
+- `HpStopper : HpStopperSetting` — 敵ギミック「HPストッパー」の設定(停止HP値・解除条件アセット・解除時の通知メッセージ)。`ReleaseCondition`が未設定ならこの敵にストッパーは無いものとして扱われる。プレイヤー側にはこのフィールドが無く、HPストッパーは敵専用のギミックになっている([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
 - 基底クラス由来の`Id`/`Name`/`HP`/`Attack`/`Defense`/`Speed`/`AttributeResistance`/`AttackTypeResistance`/`Icon`はすべてそのまま継承。
 
 ## 用途

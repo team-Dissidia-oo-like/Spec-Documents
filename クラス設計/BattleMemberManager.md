@@ -22,7 +22,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Timeline/Member/Battle
 - エネミー側に限り、[EnemyDataAsset](EnemyDataAsset.md).`HpStopper`([HpStopperSetting](HpStopperSetting.md))から[HpStopper](HpStopper.md)を生成して`HpStopper`プロパティへ代入する。プレイヤー側では生成せず、HPストッパーは敵専用のギミックになっている([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
 
 ### CreateHpStopper(setting) (static)
-- [HpStopperSetting](HpStopperSetting.md)の`ReleaseCondition`が未設定(null)なら`null`を返し、「この敵にはHPストッパーが無い」ことを表す。設定済みなら`StopHp`と`ReleaseCondition`を渡して[HpStopper](HpStopper.md)を生成する。
+- [HpStopperSetting](HpStopperSetting.md)の`ReleaseCondition`が未設定(null)なら`null`を返し、「この敵にはHPストッパーが無い」ことを表す。設定済みなら`StopHp`・`ReleaseCondition`・`ReleaseMessage`を渡して[HpStopper](HpStopper.md)を生成する。
 - 「ストッパー無し」の判定に`ReleaseCondition`のnullを使う理由は[HpStopperSetting](HpStopperSetting.md)側に記載。
 - 引数
   - `setting : HpStopperSetting`: [EnemyDataAsset](EnemyDataAsset.md)から読み取ったHPストッパー設定。

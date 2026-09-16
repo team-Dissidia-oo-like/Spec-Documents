@@ -11,7 +11,7 @@ defined_file: Assets/Project/Scripts/Battle/BattleLifetimeScope.cs
 
 ## Configureで行っていること(`BattleLifetimeScope.cs:13-54`)
 - 登録順が実行順を兼ねる点に注意が必要な構成になっている。`RegisterBuildCallback`は登録順に実行される単一のコールバックチェーンであり、`SeedDebugBattleSetupDataIfEmpty`を**一番先頭**で登録することで、[TurnManager](TurnManager.md)構築(`RegisterEntryPoint`より先に走るコンストラクタ)より前にデバッグ用データが投入されることを保証している(`BattleLifetimeScope.cs:15-18`のコメント参照)。この順序を後ろにずらすと、キャラクターが空のまま[TurnManager](TurnManager.md)が構築されて例外になる。
-- Models: [BattleMemberManager](BattleMemberManager.md)・[TurnOrderCalculator](TurnOrderCalculator.md)・[TurnManager](TurnManager.md)・[StatusEffectManager](StatusEffectManager.md)・[SpecialParameterManager](SpecialParameterManager.md)・`BattleInput`・`BattleMenuManager`・`BattleCursorSystem`・[BattleLoop](BattleLoop.md)・`BattleIntroState`・`AbilityMotionState`・[HpStopperManager](HpStopperManager.md)をいずれも`Lifetime.Singleton`で登録。
+- Models: [BattleMemberManager](BattleMemberManager.md)・[TurnOrderCalculator](TurnOrderCalculator.md)・[TurnManager](TurnManager.md)・[StatusEffectManager](StatusEffectManager.md)・[SpecialParameterManager](SpecialParameterManager.md)・`BattleInput`・`BattleMenuManager`・`BattleCursorSystem`・[BattleLoop](BattleLoop.md)・`BattleIntroState`・`AbilityMotionState`・[HpStopperManager](HpStopperManager.md)・[HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md)をいずれも`Lifetime.Singleton`で登録。
 - ViewModels: [Turn_ViewModel](Turn_ViewModel.md)・`BattleMenu_ViewModel`・`AllyStatus_ViewModel`・`EnemyStatus_ViewModel`・`BattleIntro_ViewModel`を`Lifetime.Singleton`で登録。
 - Views: [Turn_ParentView](Turn_ParentView.md)ほか、`BattleMenu_ParentView`・`AllyStatus_ParentView`・`EnemyStatus_ParentView`・`FieldCharacter_ParentView`をシーン上に配置済みのコンポーネントとして`RegisterComponentInHierarchy`で登録。
 - 最後に[BattleInitializer](BattleInitializer.md)を`RegisterEntryPoint`し、コンテナ構築完了後に起動処理(`IAsyncStartable.StartAsync`)を実行させる。
@@ -24,4 +24,4 @@ defined_file: Assets/Project/Scripts/Battle/BattleLifetimeScope.cs
 ## 協働クラス
 - [BattleSetupData](BattleSetupData.md): デバッグシード対象。Edit画面から引き継がれる、あるいはこのスコープがフォールバックで埋める編成データ。
 - [BattleInitializer](BattleInitializer.md): このスコープが起動するエントリーポイント。
-- [HpStopperManager](HpStopperManager.md): HPストッパーの解除判定を担うModel。[BattleLoop](BattleLoop.md)へ注入される。
+- [HpStopperManager](HpStopperManager.md) / [HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md): HPストッパーの解除判定と解除通知演出を担うModel。前者は[BattleLoop](BattleLoop.md)へ、後者は両者と[FieldCharacter_ParentView](FieldCharacter_ParentView.md)へ注入される。

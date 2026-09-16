@@ -6,7 +6,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Gimmick/HpStopper.cs
 # HpStopper
 
 ## 概要
-敵ギミック「HPストッパー」のランタイム状態を保持するプレーンC#クラス。停止HP値・解除条件アセット・解除状態の3点を持つ小さなクラスで、[CharacterStatus](CharacterStatus.md)が`HpStopper`プロパティとして1体につき1つ保持する([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
+敵ギミック「HPストッパー」のランタイム状態を保持するプレーンC#クラス。停止HP値・解除条件アセット・解除時のメッセージ・解除状態の4点を持つ小さなクラスで、[CharacterStatus](CharacterStatus.md)が`HpStopper`プロパティとして1体につき1つ保持する([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
 
 [BattleMemberManager](BattleMemberManager.md).`BuildCharacters`が[HpStopperSetting](HpStopperSetting.md)から生成し、以降は戦闘中ずっと同じインスタンスが使われる。ストッパーを持たないキャラクターでは[CharacterStatus](CharacterStatus.md).`HpStopper`がnullのままになるため、このクラスが存在すること自体が「ストッパーを持つ」ことを表す。
 
@@ -14,6 +14,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Gimmick/HpStopper.cs
 
 ## フィールド/プロパティ
 - `StopHp : int` — コンストラクタでのみ設定される、ストッパー発動中のHP下限値。
+- `ReleaseMessage : string` — 解除時にプレイヤーへ表示するメッセージ。[HpStopperManager](HpStopperManager.md)が[HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md)へ渡す。
 - `_releaseCondition : HpStopperReleaseCondition` — コンストラクタで受け取る解除条件アセット。
 - `IsReleased : bool`(privateセッター) — 解除が確定しているかどうか。`CommitPendingRelease`でのみ`true`になり、一度`true`になったら二度と`false`に戻らない(解除されたストッパーの再発動は行わない仕様)。
 - `HasPendingRelease : bool`(privateセッター) — 解除条件を満たしたが、まだ確定していない状態。`MarkPendingReleaseIfSatisfied`で立ち、`CommitPendingRelease`で降りる。
@@ -29,7 +30,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Gimmick/HpStopper.cs
 
 ### CommitPendingRelease()
 - `HasPendingRelease`が立っていれば`IsReleased`を`true`に、`HasPendingRelease`を`false`にして`true`を返す。予約が無ければ何もせず`false`を返す。
-- 戻り値は「この呼び出しで解除が確定したか」を表す。[HpStopperManager](HpStopperManager.md)はこれを見て、1体でも解除されたかどうかを[BattleLoop](BattleLoop.md)へ返す。
+- 戻り値は「この呼び出しで解除が確定したか」を表す。[HpStopperManager](HpStopperManager.md)はこれを見て、解除された敵の`ReleaseMessage`だけを通知演出へ回す。
 - [BattleLoop](BattleLoop.md)がモーション完了後に[HpStopperManager](HpStopperManager.md).`CommitPendingReleases`経由で呼ぶ。
 
 ### GetHpFloor()

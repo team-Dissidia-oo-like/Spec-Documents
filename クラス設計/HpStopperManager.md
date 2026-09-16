@@ -12,10 +12,11 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Gimmick/HpStopperManag
 
 ## フィールド/プロパティ
 - `_characters : IReadOnlyList<CharacterStatus>` — コンストラクタで[BattleMemberManager](BattleMemberManager.md).`Characters`から受け取る全キャラクター一覧。確定時に走査する対象。
+- `_noticeState : HpStopperReleaseNoticeState` — 解除時の通知演出を要求する先。
 
 ## 各メソッドの解説
-### コンストラクタ(battleMemberManager, abilityMotionState)
-- `_characters`を保持したうえで、`abilityMotionState.OnMotionRequested`を購読して`OnMotionRequested`へつなぐ。
+### コンストラクタ(battleMemberManager, abilityMotionState, noticeState)
+- `_characters`・`_noticeState`を保持したうえで、`abilityMotionState.OnMotionRequested`を購読して`OnMotionRequested`へつなぐ。
 - 購読の破棄は行わない。戦闘シーンのLifetimeScopeと寿命が一致する常駐Modelであり、[StatusEffectManager](StatusEffectManager.md)が`TurnEnded`を購読しっぱなしにしているのと同じ扱い。
 
 ### OnMotionRequested(request) (private)
@@ -24,8 +25,8 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Gimmick/HpStopperManag
 - [AbilityMotionState](AbilityMotionState.md).`OnMotionRequested`はダメージがHPへ反映される前に発火するため、ここで予約を立てても契機になった攻撃のダメージはまだ`StopHp`で止まる。
 
 ### CommitPendingReleases()
-- `_characters`を走査し、各キャラクターの`HpStopper.CommitPendingRelease()`を呼ぶ。1体でも確定したら`true`を返す。
-- [BattleLoop](BattleLoop.md)がモーション完了(`OnMotionFinished`待ち)の後、`TurnManager.EndTurn`の直前に明示的に呼ぶ。
+- `_characters`を走査し、`HpStopper.CommitPendingRelease()`が`true`を返したキャラクターについて`_noticeState.RequestNotice(stopper.ReleaseMessage)`を呼ぶ。1体でも確定したら`true`を返す。
+- [BattleLoop](BattleLoop.md)がモーション完了(`OnMotionFinished`待ち)の後、`TurnManager.EndTurn`の直前に明示的に呼ぶ。戻り値が`true`のとき、[BattleLoop](BattleLoop.md)は通知演出が終わるまでターン進行を止める。
 - **[AbilityMotionState](AbilityMotionState.md).`OnMotionFinished`を購読する形にしていない**のは、[BattleLoop](BattleLoop.md)自身も同じイベントを購読しており、両者が購読すると購読順に依存して「解除の確定が先か、ターン進行が先か」が変わってしまうため。[BattleLoop](BattleLoop.md)からの明示的な呼び出しにすることで、順序がコード上で読み取れるようにしている。
 - ストッパーを持つ敵は通常1〜数体で走査コストは無視できる規模のため、対象キャラクターを事前に絞り込むキャッシュは設けていない。
 
@@ -38,4 +39,5 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Gimmick/HpStopperManag
 - [CharacterStatus](CharacterStatus.md) — `HpStopper`の保持元であり、走査対象。
 - [BattleMemberManager](BattleMemberManager.md) — `Characters`の取得元。
 - [AbilityMotionState](AbilityMotionState.md) — `OnMotionRequested`の購読先。
+- [HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md) — 解除時に通知演出を要求する先。
 - [BattleLoop](BattleLoop.md) — `CommitPendingReleases`の呼び出し元。
