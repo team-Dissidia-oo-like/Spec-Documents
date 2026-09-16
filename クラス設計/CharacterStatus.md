@@ -19,13 +19,17 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Timeline/Member/Charac
 - `IsAlive : bool` — `CurrentHp.CurrentValue > 0`。
 - `AttributeResistance : List<AttributeTypeResistanceEntry>` / `AttackTypeResistance : List<AttackTypeResistanceEntry>` — 属性/攻撃タイプ耐性。未設定(空リスト)なら耐性0%として扱う設計(`CharacterStatus.cs:53`のコメント)。
 - `Abilities : List<AbilityDataAsset>` — 使用可能アビリティ一覧。未設定(空リスト)なら使用可能アビリティ無しとして扱う。現状敵側はここに何も入らない(`CharacterStatus.cs:57`のコメント)、[BattleLoop](BattleLoop.md).`ExecuteEnemyTurnAsync`はこの前提のもと空チェックを行っている。
+- `HpStopper : HpStopper` — 敵ギミック「HPストッパー」のランタイム状態。未設定(null)ならストッパー無しで、その場合の`ApplyDamage`の挙動は従来通り(下限0)になる。[BattleMemberManager](BattleMemberManager.md)が[EnemyDataAsset](EnemyDataAsset.md)の設定から生成して代入し、現状プレイヤー側には代入されない([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
 
 ## メソッド
 ### ApplyDamage(amount)
-- ダメージ量(正の値)を受け取り、`_currentHp`を`Math.Max(0, current - amount)`で0未満にならないようクランプして反映する(`CharacterStatus.cs:42-45`)。[AbilityExecutor](AbilityExecutor.md)などダメージ計算側からの呼び出しを想定。
+- ダメージ量(正の値)を受け取り、HP下限値を下回らないようクランプして`_currentHp`へ反映する。[AbilityExecutor](AbilityExecutor.md)などダメージ計算側からの呼び出しを想定。
+- 下限値は[HpStopper](HpStopper.md).`GetHpFloor()`が返す値(ストッパー未設定・解除済みなら0、発動中なら`StopHp`)。ストッパーを持たないキャラクターでは常に0となり、従来の「0未満にならないようクランプ」と同じ挙動になる。
+- 下限値と現在HPの小さい方を実際の下限として使う。`StopHp`より低いHPの状態でストッパーが有効になっている場合(テストで`SetCurrentHp`を使って組んだ状態など)に、ダメージを与えたはずがHPが`StopHp`まで**増える**という逆転を防ぐため。
 
 ### SetCurrentHp(value)
 - HPを直接値で設定する。テストでの初期状態セットアップ用(`CharacterStatus.cs:47-51`のコメント)。`Math.Clamp(value, 0, MaxHp)`で範囲を保証する。
+- テスト用のセットアップ経路なのでHPストッパーの影響は受けず、`HpStopper`が発動中でも`StopHp`未満の値を設定できる。
 
 ### GetAttributeResistance(type) / GetAttackTypeResistance(type)
 - それぞれ`AttributeResistance`/`AttackTypeResistance`から該当`Type`のエントリを`FirstOrDefault`で探し、`Value`を返す(見つからなければデフォルト値=0)。
@@ -35,5 +39,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Timeline/Member/Charac
 - [TurnOrderCalculator](TurnOrderCalculator.md): `NextTurnCount`/`Speed`を読み書きするゲージ計算側。`IsAlive`が`false`のキャラクターは行動者選出の候補から除外する([#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0))。
 - [BattleLoop](BattleLoop.md): `Team`/`IsAlive`による勝敗判定、`Abilities`による敵AI行動決定に利用。
 - [AbilityDataAsset](AbilityDataAsset.md): `Abilities`の要素型。
+- [HpStopper](HpStopper.md): `HpStopper`の型。`ApplyDamage`のクランプ下限を`GetHpFloor()`から得る。
+- [HpStopperManager](HpStopperManager.md): `HpStopper`の解除条件を評価するために、このクラスを走査して`TryRelease`を呼ぶ側。
 - [Turn_ParentView](Turn_ParentView.md): `TurnNode.Actor`経由でこのクラスの情報(アイコン等)を表示。
 - [TurnNode_ChildView](TurnNode_ChildView.md): `CurrentHp`を購読し、0になった瞬間に`ActorDied`を発火してターン順ストリップから即座に退場する([#106](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0))。
