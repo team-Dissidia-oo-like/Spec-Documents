@@ -19,13 +19,13 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Timeline/Member/Battle
 - [BattleSetupData](BattleSetupData.md)の`Players`/`Enemies`(いずれも`XxxDataPositionPair`のリスト)を1件ずつ[CharacterStatus](CharacterStatus.md)に変換する(`BattleMemberManager.cs:15-39`)。
 - プレイヤー側は`CharacterTeam.Player`、エネミー側は`CharacterTeam.Enemy`を渡してコンストラクタを呼び、`Id`/`Name`/`Icon`/`Speed`/`Attack`/`Defense`/`HP`をマスターデータ(`_playerData`/`_enemyData`)からそのままコピーする。
 - コンストラクタ引数に含まれない残りのプロパティ(`AttributeResistance`・`AttackTypeResistance`・`Abilities`・`PartyIndex`)はオブジェクト初期化子で設定する。`PartyIndex`には`XxxDataPositionPair`側の配置スロット(`_position`)を渡しており、これが[CharacterStatus](CharacterStatus.md)側で「Edit画面での配置スロット」として説明されている値の入力元にあたる。
-- エネミー側に限り、[EnemyDataAsset](EnemyDataAsset.md).`HpStopper`([HpStopperSetting](HpStopperSetting.md))から[HpStopper](HpStopper.md)を生成して`HpStopper`プロパティへ代入する。プレイヤー側では生成せず、HPストッパーは敵専用のギミックになっている([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
+- エネミー側に限り、[EnemyDataAsset](EnemyDataAsset.md).`HpStoppers`(リスト)から`CreateHpStopperStages`で組み立てた段のQueueを、先頭を`HpStopper`プロパティへ、残りを`HpStopperQueue`プロパティへそれぞれ代入する。プレイヤー側では生成せず、HPストッパーは敵専用のギミックになっている([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
 
-### CreateHpStopper(setting) (static)
-- [HpStopperSetting](HpStopperSetting.md)の`ReleaseCondition`が未設定(null)なら`null`を返し、「この敵にはHPストッパーが無い」ことを表す。設定済みなら`StopHp`・`ReleaseCondition`・`ReleaseMessage`を渡して[HpStopper](HpStopper.md)を生成する。
-- 「ストッパー無し」の判定に`ReleaseCondition`のnullを使う理由は[HpStopperSetting](HpStopperSetting.md)側に記載。
+### CreateHpStopperStages(settings) (static)
+- [HpStopperSetting](HpStopperSetting.md)のリストから、`ReleaseCondition`が未設定(null)の要素を除いた各段を[HpStopper](HpStopper.md)へ変換し、設定順(=段階の発動順)のまま`Queue<HpStopper>`へ積んで返す。
+- 「その段は無し」の判定に`ReleaseCondition`のnullを使う理由は[HpStopperSetting](HpStopperSetting.md)側に記載。要素が1つも該当しなければ空のQueueが返り、呼び出し元(`BuildCharacters`)はこれを「ストッパー無し」として扱う(`HpStopper`はnull、`HpStopperQueue`は空のまま)。
 - 引数
-  - `setting : HpStopperSetting`: [EnemyDataAsset](EnemyDataAsset.md)から読み取ったHPストッパー設定。
+  - `settings : List<HpStopperSetting>`: [EnemyDataAsset](EnemyDataAsset.md).`HpStoppers`から読み取ったHPストッパー設定のリスト。
 
 ## 協働クラス
 - [BattleSetupData](BattleSetupData.md): 構築元データ。コンストラクタで受け取る。
