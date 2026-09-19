@@ -37,10 +37,21 @@ defined_file: Assets/Project/Scripts/Battle/Views/FieldCharacter_ParentView.cs
   - なし
 
 ### OnMotionRequested
-- ActorIdから行為者のTeam/PartyIndexを引き、対応するModel子オブジェクトのAbilityMotion_ChildViewへ再生を委ねる。No.107での変更なし。
+- ActorIdから行為者のTeam/PartyIndexを引き、対応するModel子オブジェクトのAbilityMotion_ChildViewへ再生を委ねる。No.107での変更なし。あわせて`ShowAbilityNameAsync(request.AbilityName)`を起動し、アビリティ名ポップアップ(`AbilityNameObject`)を`_abilityNameUiRoot`配下の`_abilityNameAnchoredPosition`に表示する。
 - `abilityMotionState.OnMotionRequested`の購読コールバックとして、Construct内で購読設定される。
 - 引数
   - request: 行為者ID・モーションState名・アビリティ名を持つAbilityMotionRequest
+
+### ShowStopperReleaseNoticeAsync
+- private。HPストッパーが解除された際の通知メッセージを表示する。`_stopperReleaseNoticePrefab`を`_abilityNameUiRoot`配下にInstantiateし、`anchoredPosition`にアビリティ名ポップアップと同じ`_abilityNameAnchoredPosition`を設定して、[HpStopperReleaseNotice_View](HpStopperReleaseNotice_View.md).`Setup(message)`でメッセージを流し込む。`_stopperReleaseNoticeSeconds`秒待ってから破棄し、続けて`_stopperReleaseNoticeGapSeconds`秒待ってから[HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md).`NotifyNoticeFinished()`を呼ぶ。
+- [HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md).`OnNoticeRequested`の購読コールバックから`UniTaskVoid`として起動される。購読はConstruct内で設定する。
+- 表示先・表示位置はアビリティ名ポップアップと共通のフィールドを使い回すが、表示秒数は別フィールド(`_stopperReleaseNoticeSeconds`、既定値4.5)にしている。両者は演出としての意味が異なり、片方の秒数調整がもう片方に波及しないようにするため。
+- `_stopperReleaseNoticeGapSeconds`(既定値1)は、複数体のストッパーが同時に解除された場合に、1件目のメッセージが消えてから2件目が表示され始めるまでの間隔。[HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md)側のキューは「`NotifyNoticeFinished`が呼ばれるまで次のメッセージを表示しない」という形で既に排他制御されている(表示中に別のメッセージが重なって出ることは元々無い)ため、この間隔を空けなければA→Bが間髪入れずに切り替わってしまい、切り替わったこと自体が視認しづらくなる。それを避けるための「間」として追加した(チケット[#176](https://app.notion.com/p/3dd5414bc8b781c99370d55371b7e243)のレビューで指摘)。
+- 最後のメッセージの表示後にも同じ`_stopperReleaseNoticeGapSeconds`が入る(次のメッセージが無いことをこのメソッド自身は判定できないため)。結果として[BattleLoop](BattleLoop.md)の待機がその分だけ延びるが、通知演出全体の締めくくりとして不自然な長さではないため許容している。
+- `AbilityNameObject`側の`ShowAbilityNameAsync`が持つ「表示中に次が来たら前回のインスタンスを即破棄する」という重複防止処理はこちらには無い。[HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md)のキューが「表示完了(`NotifyNoticeFinished`)まで次を発火しない」ことを保証しているため、このメソッドが多重に起動されること自体が無い。
+- 完了通知を必ず呼ぶ点が重要で、これを呼ばないと[HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md).`IsPlaying`が`true`のままになり、[BattleLoop](BattleLoop.md)がターンを終了できず戦闘が停止する。
+- 引数
+  - message: 表示するメッセージ([EnemyDataAsset](EnemyDataAsset.md).`HpStopper.ReleaseMessage`由来)
 
 ### CreateNode
 - private。prefabを`_nodeRoot`配下にInstantiateし、そのtransform.localPositionにpositionを設定して、生成したtransformを返す。No.107での変更なし(呼び出しタイミングのみ、味方はConstruct内即時・敵はPlayEnemyEntryAsync内に変更)。
@@ -65,3 +76,5 @@ defined_file: Assets/Project/Scripts/Battle/Views/FieldCharacter_ParentView.cs
 - [BattleMemberManager](BattleMemberManager.md) — 行為者CharacterStatusの解決元
 - [EnemyStatus_ParentView](EnemyStatus_ParentView.md) — `EnemyTransforms`を頭上UIの追従先として参照
 - [DamagePopup_ParentView](DamagePopup_ParentView.md) / [BattleMenu_ParentView](BattleMenu_ParentView.md) — `TryGetTransform`でキャラクターのTransformを解決
+- [HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md) — HPストッパー解除通知の表示要求元。表示完了後に`NotifyNoticeFinished`を呼び返す
+- [HpStopperReleaseNotice_View](HpStopperReleaseNotice_View.md) — 生成する通知プレハブに貼られているView。`Setup`でメッセージを渡す
