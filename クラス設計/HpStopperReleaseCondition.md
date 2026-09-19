@@ -8,7 +8,7 @@ defined_file: Assets/Project/Scripts/MasterSO/Gimmick/HpStopperReleaseCondition.
 ## 概要
 敵ギミック「HPストッパー」の**解除条件**を表す抽象ScriptableObject基底クラス。HPストッパーの仕組みのうち、敵ごとに内容が変わる部分がこの解除条件であり、それを差し替え可能な単位として切り出したもの([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
 
-`[CreateAssetMenu]`は付けず、実際にアセットとして作成されるのは[AttackAttributeReleaseCondition](AttackAttributeReleaseCondition.md)などの派生クラス側のみ。この方針は[StatusEffectDataAsset](StatusEffectDataAsset.md)と同じ。
+`[CreateAssetMenu]`は付けず、実際にアセットとして作成されるのは[AttackAttributeReleaseCondition](AttackAttributeReleaseCondition.md)(一致判定)・[AttributeExclusionReleaseCondition](AttributeExclusionReleaseCondition.md)(除外判定)などの派生クラス側のみ。この方針は[StatusEffectDataAsset](StatusEffectDataAsset.md)と同じ。
 
 ScriptableObjectとして切り出しているため、同じ解除条件(例:「火属性の攻撃を受けたら解除」)を複数の敵の[EnemyDataAsset](EnemyDataAsset.md)から使い回せる。
 
@@ -30,7 +30,8 @@ ScriptableObjectとして切り出しているため、同じ解除条件(例:�
 - [BattleMemberManager](BattleMemberManager.md).`BuildCharacters`が[HpStopper](HpStopper.md)を生成する際にそのまま渡され、以降は[HpStopper](HpStopper.md)が保持する。
 
 ## 協働クラス
-- [AttackAttributeReleaseCondition](AttackAttributeReleaseCondition.md) — 実際にインスタンス化される具象サブクラスの実装例。
+- [AttackAttributeReleaseCondition](AttackAttributeReleaseCondition.md) — 実際にインスタンス化される具象サブクラスの実装例(一致判定)。
+- [AttributeExclusionReleaseCondition](AttributeExclusionReleaseCondition.md) — 実際にインスタンス化される具象サブクラスの実装例(除外判定)。
 - [HpStopperAttackInfo](HpStopperAttackInfo.md) — 判定材料として受け取る引数の型。
 - [HpStopper](HpStopper.md) — このアセットを保持し、被弾時に`ShouldRelease`を呼ぶランタイム表現。
 - [HpStopperSetting](HpStopperSetting.md) — [EnemyDataAsset](EnemyDataAsset.md)上でこのアセットへの参照を保持する設定クラス。

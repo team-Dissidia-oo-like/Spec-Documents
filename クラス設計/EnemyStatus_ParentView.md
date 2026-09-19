@@ -12,12 +12,19 @@ defined_file: Assets/Project/Scripts/Battle/Views/EnemyStatus_ParentView.cs
 ## 各メソッドの解説
 
 ### Construct
-- `[Inject]`が付与されたpublicメソッド。fieldCharacterParentViewをフィールドに保持し、viewModel.Enemiesの各要素についてCreateNodeでパネルを生成して`_childViews`に追加、最後にbattleIntroViewModel.IsIntroFinishedをOnIntroFinishedで購読する。
+- `[Inject]`が付与されたpublicメソッド。fieldCharacterParentViewをフィールドに保持し、viewModel.Enemiesの各要素についてCreateNodeでパネルを生成して`_childViews`に追加、battleIntroViewModel.IsIntroFinishedをOnIntroFinishedで購読する。さらに、hpStopperReleaseNoticeState.OnNoticeRequestedをRefreshStopperLinesで購読する。
 - VContainerがこのMonoBehaviourをシーン上で解決する際、DIコンテナ構築時に1回だけ自動的に呼び出す。
 - 引数
   - viewModel: [EnemyStatus_ViewModel](EnemyStatus_ViewModel.md)(表示対象の敵一覧Enemiesを持つ)がDIされる
   - battleIntroViewModel: [BattleIntro_ViewModel](BattleIntro_ViewModel.md)(戦闘開始演出の完了状態IsIntroFinishedを持つ)がDIされる
   - fieldCharacterParentView: FieldCharacter_ParentView(配置済み敵オブジェクトのTransform一覧EnemyTransformsを持つ)がDIされる
+  - hpStopperReleaseNoticeState: [HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md)(いずれかの敵のHPストッパー発動・解除が確定したタイミングで発火するOnNoticeRequestedを持つ)がDIされる
+
+### RefreshStopperLines
+- private。`_childViews`を走査し、各[EnemyStatus_ChildView](EnemyStatus_ChildView.md).RefreshStopperLineを呼ぶ。
+- Construct内で購読したhpStopperReleaseNoticeState.OnNoticeRequestedが発火するたびに呼ばれる。CommitPendingReleasesは通知要求より前に全キャラクターへ反映済みのため、解除された当人以外の敵の表示更新もこの1回で正しく行える。
+- 引数
+  - なし
 
 ### OnIntroFinished
 - private。isFinishedがfalseなら何もしない。trueの場合、`_fieldCharacterParentView.EnemyTransforms`の件数を`_childViews`と照合し(不足していればエラーログで打ち切り)、各[EnemyStatus_ChildView](EnemyStatus_ChildView.md)にSetTrackingTargetで追従先・キャンバス・カメラ・頭上オフセットを設定してから、`_canvasGroup`を表示状態に切り替える。

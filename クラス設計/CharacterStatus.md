@@ -19,13 +19,15 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Timeline/Member/Charac
 - `IsAlive : bool` — `CurrentHp.CurrentValue > 0`。
 - `AttributeResistance : List<AttributeTypeResistanceEntry>` / `AttackTypeResistance : List<AttackTypeResistanceEntry>` — 属性/攻撃タイプ耐性。未設定(空リスト)なら耐性0%として扱う設計(`CharacterStatus.cs:53`のコメント)。
 - `Abilities : List<AbilityDataAsset>` — 使用可能アビリティ一覧。未設定(空リスト)なら使用可能アビリティ無しとして扱う。現状敵側はここに何も入らない(`CharacterStatus.cs:57`のコメント)、[BattleLoop](BattleLoop.md).`ExecuteEnemyTurnAsync`はこの前提のもと空チェックを行っている。
-- `HpStopper : HpStopper` — 敵ギミック「HPストッパー」のランタイム状態。未設定(null)ならストッパー無しで、その場合の`ApplyDamage`の挙動は従来通り(下限0)になる。[BattleMemberManager](BattleMemberManager.md)が[EnemyDataAsset](EnemyDataAsset.md)の設定から生成して代入し、現状プレイヤー側には代入されない([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
+- `HpStopper : HpStopper` — 敵ギミック「HPストッパー」の現在アクティブな段のランタイム状態。未設定(null)ならストッパー無しで、その場合の`ApplyDamage`の挙動は従来通り(下限0)になる。[BattleMemberManager](BattleMemberManager.md)が[EnemyDataAsset](EnemyDataAsset.md)の設定から生成して代入し、現状プレイヤー側には代入されない([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
+- `HpStopperQueue : Queue<HpStopper>` — `HpStopper`の後に控える、まだアクティブになっていない残りの段(段階式ストッパー用)。デフォルトは空のQueue。[HpStopperManager](HpStopperManager.md)が`HpStopper`の解除確定のたびにここから1件取り出し、次の`HpStopper`へ差し替える。
 
 ## メソッド
 ### ApplyDamage(amount)
 - ダメージ量(正の値)を受け取り、HP下限値を下回らないようクランプして`_currentHp`へ反映する。[AbilityExecutor](AbilityExecutor.md)などダメージ計算側からの呼び出しを想定。
 - 下限値は[HpStopper](HpStopper.md).`GetHpFloor()`が返す値(ストッパー未設定・解除済みなら0、発動中なら`StopHp`)。ストッパーを持たないキャラクターでは常に0となり、従来の「0未満にならないようクランプ」と同じ挙動になる。
 - 下限値と現在HPの小さい方を実際の下限として使う。`StopHp`より低いHPの状態でストッパーが有効になっている場合(テストで`SetCurrentHp`を使って組んだ状態など)に、ダメージを与えたはずがHPが`StopHp`まで**増える**という逆転を防ぐため。
+- HP反映後、`HpStopper`が設定されていて反映後のHPが`StopHp`以下になった場合は[HpStopper](HpStopper.md).`TryActivate()`を呼ぶ(HPが初めて`StopHp`に達した=発動した瞬間の検知)。[HpStopperManager](HpStopperManager.md).`CollectActivationMessages`がターン終了時にこれを拾い、解除メッセージと同じ仕組みで発動メッセージを表示する。
 
 ### SetCurrentHp(value)
 - HPを直接値で設定する。テストでの初期状態セットアップ用(`CharacterStatus.cs:47-51`のコメント)。`Math.Clamp(value, 0, MaxHp)`で範囲を保証する。

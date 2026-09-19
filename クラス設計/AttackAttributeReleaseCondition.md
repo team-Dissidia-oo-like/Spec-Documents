@@ -38,10 +38,11 @@ public override bool ShouldRelease(CharacterStatus owner, HpStopperAttackInfo at
 ```
 
 ## 用途
-- HPストッパーを持たせたい敵の[EnemyDataAsset](EnemyDataAsset.md).`HpStopper.ReleaseCondition`にこのアセットを割り当てる。「特定属性の攻撃を当てるまで倒せない敵」というギミックがこれだけで成立する。
+- HPストッパーを持たせたい敵の[EnemyDataAsset](EnemyDataAsset.md).`HpStoppers`の各段の`ReleaseCondition`にこのアセットを割り当てる。「特定属性の攻撃を当てるまで倒せない敵」というギミックがこれだけで成立する。
 
 ## 協働クラス
 - [HpStopperReleaseCondition](HpStopperReleaseCondition.md) — 基底クラス。
 - [HpStopperAttackInfo](HpStopperAttackInfo.md) — 判定材料を運ぶ引数の型。
+- [AttributeExclusionReleaseCondition](AttributeExclusionReleaseCondition.md) — 対をなす除外判定側の実装例。
 - [CharacterStatus](CharacterStatus.md) — 判定対象。現状このクラスでは参照しない。
 - [AbilityDataAsset](AbilityDataAsset.md) — `Attribute`/`AttackType`の元データ。[AbilityExecutor](AbilityExecutor.md)経由で[HpStopperAttackInfo](HpStopperAttackInfo.md)へ写される。
