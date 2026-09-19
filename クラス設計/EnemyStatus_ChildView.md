@@ -9,6 +9,7 @@ defined_file: Assets/Project/Scripts/Battle/Views/ChildViews/EnemyStatus_ChildVi
 - 敵情報パネルの1要素として、名前・アルファベットID画像・HPバーを初期化し、CurrentHpの変動に合わせてHP割合(%)のみを更新する(実数値は非開示の仕様のため表示しない)。
 - 追従先(敵の3Dオブジェクト)のワールド座標を[WorldToCanvasUtility](WorldToCanvasUtility.md)でCanvasのローカル座標に変換し、頭上追従表示を実現する。敵オブジェクト・カメラとも戦闘中にワールド座標が変化しない前提のため、座標変換はSetTrackingTarget呼び出し時に1回だけ行う。ただし変換結果はカメラの解像度(pixelWidth/pixelHeight)にも依存するため、LateUpdateで解像度の変化だけを毎フレーム監視し、実際に変化した場合のみ再計算する([No.121](https://app.notion.com/p/3ce5414bc8b781699045cef1af11b429))。
 - [EnemyStatus_ParentView](EnemyStatus_ParentView.md)が戦闘開始時に1回だけ生成・Setupし、戦闘開始演出完了後にSetTrackingTargetで追従先を割り当てられる末端の描画担当。
+- HPバー上に、[CharacterStatus](CharacterStatus.md)が持つ[HpStopper](HpStopper.md)各段のStopHp位置を示す区切り線(`_stopperLinePrefab`、StoperLine)を表示する。検証時のフィードバックで追加された([機能: 敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
 
 ## 各メソッドの解説
 
@@ -19,10 +20,23 @@ defined_file: Assets/Project/Scripts/Battle/Views/ChildViews/EnemyStatus_ChildVi
   - なし
 
 ### Setup
-- CharacterStatusを受け取り、名前テキスト・アルファベットID画像・HPスライダーの最大値を初期化し、CurrentHpの変化購読を開始する。
+- CharacterStatusを受け取り、名前テキスト・アルファベットID画像・HPスライダーの最大値を初期化し、CurrentHpの変化購読を開始する。最後にCreateStopperLinesを呼ぶ。
 - EnemyStatus_ParentViewのCreateNodeから、戦闘開始時に敵キャラクター1体につき1回だけ呼ばれる。
 - 引数
   - character: 表示対象の敵キャラクターのCharacterStatus(EnemyStatus_ViewModel.Enemiesの1件)
+
+### CreateStopperLines
+- private。`_stopperLinePrefab`が未設定なら何もしない。設定されている全段(`character.HpStopper` + `character.HpStopperQueue`の残り全段)ぶん、`StopHp / MaxHp`の割合の位置(`anchorMin.x`/`anchorMax.x`を`normalizedX`に設定)へ`_stopperLinePrefab`をInstantiateし、生成先は`_stopperLineParent`(`_hpSlider`のBackground、Fillと同じ階層)。生成した区切り線と対応する段の組を`_stopperLines`へ保持する。
+- この時点(戦闘開始前のSetup呼び出し時)ではまだどの段も解除されていないため、ここで全段ぶん一度だけ生成すれば以降は生成し直す必要が無い(各区切り線は固有のStopHp値の位置に固定表示され、位置を動かすことは無い)。
+- Setupの末尾で1回だけ呼ばれる。
+- 引数
+  - なし
+
+### RefreshStopperLine
+- public。`_stopperLines`を走査し、対応する段が`IsReleased`(解除確定済み)になっているものだけを破棄してリストから取り除く。各区切り線は固有のStopHp値の位置に固定なので、解除後に位置を動かす必要は無く「対応する段が解除されたら消す」だけでよい。
+- CurrentHpの変動だけでは解除確定のタイミングを検知できない(HPが変化しないまま確定することがあるため)ため、[EnemyStatus_ParentView](EnemyStatus_ParentView.md)が[HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md).OnNoticeRequested(=いずれかの敵のストッパー発動・解除が確定したタイミング)のたびに全敵ぶん呼び出す。
+- 引数
+  - なし
 
 ### SetTrackingTarget
 - 頭上表示の追従先(敵3Dオブジェクトのtransform)・追従計算に使うCanvasのRectTransform・カメラ・オフセットをフィールドに設定した上で、UpdateTrackingPositionを呼び座標変換を1回実行する。設定されるまでLateUpdateでの追従処理は行われない。
