@@ -50,11 +50,13 @@ sequenceDiagram
     BLoop->>Popup: IsVisibleがfalseになるのを待つ
     Popup-->>BLoop: 合計ダメージポップアップが消えた
     BLoop->>Notice: RequestNotice(message) (メッセージごとに)
-    Notice->>Field: OnNoticeRequested 通知
-    activate Field
-    Field->>Field: 通知プレハブを生成し3秒表示して破棄
-    Field->>Notice: NotifyNoticeFinished()
-    deactivate Field
+    loop 解除メッセージの件数ぶん、1件ずつ
+        Notice->>Field: OnNoticeRequested 通知
+        activate Field
+        Field->>Field: 通知プレハブを生成し4.5秒表示して破棄、さらに1秒空ける
+        Field->>Notice: NotifyNoticeFinished()
+        deactivate Field
+    end
     Notice-->>BLoop: IsPlaying が false になる
     BLoop->>TM: EndTurn(actor) でターンアイコンを左へシフト
 
@@ -117,6 +119,7 @@ classDiagram
     class FieldCharacter_ParentView {
         -GameObject _stopperReleaseNoticePrefab
         -float _stopperReleaseNoticeSeconds
+        -float _stopperReleaseNoticeGapSeconds
     }
     class HpStopperReleaseNotice_View {
         +Setup(message)
@@ -208,9 +211,11 @@ public void ApplyDamage(int amount)
 解除判定に必要な`AttributeType`・`AttackType`は`AbilityMotionRequest`が運ぶ。従来この構造体は`ActorId`/`AbilityName`/`MotionStateName`/`Hits`しか持っていなかったため、この2つを追加する([AbilityMotionState](../クラス設計/AbilityMotionState.md)参照)。攻撃対象の一覧は`Hits`の`TargetDamages`から取れるので、対象の受け渡しのために別のフィールドは足していない。
 
 ## 解除通知演出
-ストッパーが解除された瞬間、プレイヤーにそれを伝えるメッセージを3秒間表示し、その間ターン進行を止める。ターンアイコンの左シフトはこの演出が終わってから始まる。
+ストッパーが解除された瞬間、プレイヤーにそれを伝えるメッセージを4.5秒間表示し、その間ターン進行を止める。ターンアイコンの左シフトはこの演出が終わってから始まる。
 
 [HpStopperReleaseNoticeState](../クラス設計/HpStopperReleaseNoticeState.md)がModel側の窓口で、[TotalDamagePopupState](../クラス設計/TotalDamagePopupState.md)や`BattleIntroState`と同じ「Modelが要求を出し、Viewが演出して完了を通知し返す」形を踏襲している。表示すべきメッセージはキューで持ち、複数体のストッパーが同じアビリティで同時に解除された場合は1件ずつ順番に表示する。全件の表示が終わるまで`IsPlaying`が`true`であり続ける。
+
+**同時解除時、メッセージ同士が重なって表示されることはない。** キューは「Viewが表示完了(`NotifyNoticeFinished`)を返すまで次のメッセージを発火しない」という形で排他制御されているため、複数体が同時に解除されても表示自体は必ず1件ずつ・順番になる(チケット[#176](https://app.notion.com/p/3dd5414bc8b781c99370d55371b7e243)のレビューで確認)。そのうえで、1件目が消えてから2件目が表示され始めるまでに1秒の間隔(`_stopperReleaseNoticeGapSeconds`)を設け、A→B→Cが間髪入れずに切り替わって見づらくなることを避けている。この間隔は[FieldCharacter_ParentView](../クラス設計/FieldCharacter_ParentView.md)側が`NotifyNoticeFinished`を呼ぶタイミングを遅らせることで実現しており、[HpStopperReleaseNoticeState](../クラス設計/HpStopperReleaseNoticeState.md)自体はこの間隔の存在を知らない。
 
 **通知は終了時合計ダメージポップアップが画面から消えてから表示する。** 合計ダメージポップアップ([DamagePopup_ParentView](../クラス設計/DamagePopup_ParentView.md))も解除通知も同じ`AbilityMotionState.OnMotionFinished`を起点に表示され始めるため、待たずに表示すると両者が同時に重なって見える(チケット[#176](https://app.notion.com/p/3dd5414bc8b781c99370d55371b7e243)のレビューで指摘)。[Turn_ParentView](../クラス設計/Turn_ParentView.md)がターンアイコンの退場演出開始を合計ダメージポップアップの消滅まで待っているのと同じ理由・同じ考え方。
 
@@ -249,7 +254,7 @@ _turnManager.EndTurn(actor);
 
 View側は[FieldCharacter_ParentView](../クラス設計/FieldCharacter_ParentView.md)が担当する。アビリティ名ポップアップの表示先(`_abilityNameUiRoot`)と表示位置(`_abilityNameAnchoredPosition`)を既に持っており、通知メッセージも同じ位置に出すため、別Viewを新設せずここに同居させる。生成するプレハブはアビリティ名ポップアップ(`AbilityNameObject`)と同じ構成で、貼り付けるスクリプトだけ[HpStopperReleaseNotice_View](../クラス設計/HpStopperReleaseNotice_View.md)に差し替えたものを新規に用意する。
 
-表示秒数は`_stopperReleaseNoticeSeconds`(既定値3)としてInspectorから調整できるようにし、アビリティ名ポップアップの`_abilityNameDisplaySeconds`とは別フィールドにする。
+表示秒数は`_stopperReleaseNoticeSeconds`(既定値4.5)としてInspectorから調整できるようにし、アビリティ名ポップアップの`_abilityNameDisplaySeconds`とは別フィールドにする。メッセージ間の間隔`_stopperReleaseNoticeGapSeconds`(既定値1)も同様にInspectorで調整できる独立したフィールドにする。両方とも実機での検証(A9)時に見え方を確認したうえで最終値を調整する想定の初期値。
 
 ## スコープ外
 - **ダメージ表示への反映。** [AbilityMotionState](../クラス設計/AbilityMotionState.md)の`OnHit`/`OnMotionFinished`が通知するダメージ量は計算上の値のままとし、クランプは[CharacterStatus](../クラス設計/CharacterStatus.md)のHP反映だけに閉じる。結果として、ストッパー発動中はダメージポップアップの数値とHPバーの減少量が一致しない状態になるが、これは意図した仕様。

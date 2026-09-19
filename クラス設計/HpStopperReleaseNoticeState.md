@@ -10,7 +10,7 @@ HPストッパーが解除された際にプレイヤーへ表示する通知メ
 
 [BattleLoop](BattleLoop.md)が[HpStopperManager](HpStopperManager.md).`CommitPendingReleases()`で得た解除メッセージについて、終了時合計ダメージポップアップ([TotalDamagePopupState](TotalDamagePopupState.md).`IsVisible`)の消滅を待ってから`RequestNotice`を呼ぶ。このクラス自身は[TotalDamagePopupState](TotalDamagePopupState.md)を知らず、待ち合わせの責務は持たない(詳細は[敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)「解除通知演出」参照)。[FieldCharacter_ParentView](FieldCharacter_ParentView.md)が`OnNoticeRequested`を購読して通知オブジェクトを生成・一定時間表示し、破棄時に`NotifyNoticeFinished`を呼び返す。[BattleLoop](BattleLoop.md)は`IsPlaying`が`false`に戻るのを待ってからターンを終了させるため、演出中はターン進行が止まる。
 
-同じアビリティで複数体のストッパーが同時に解除されうるため、メッセージはキューで保持して1件ずつ順番に表示する。全件の表示が終わるまで`IsPlaying`は`true`のままになる。
+同じアビリティで複数体のストッパーが同時に解除されうるため、メッセージはキューで保持して1件ずつ順番に表示する。全件の表示が終わるまで`IsPlaying`は`true`のままになる。**このクラス自身は「同時に複数のメッセージが画面に重なって表示される」ことが起きないよう、`_isPlaying`が`true`の間は新たな`RequestNotice`を受けてもキューへ積むだけで`OnNoticeRequested`を発火しない。** 次のメッセージが実際に発火するのは、Viewが表示中のメッセージについて`NotifyNoticeFinished`を呼んだ後(1件ずつ排他的)。メッセージ間に間隔(`_stopperReleaseNoticeGapSeconds`)を空けるかどうかはこのクラスの関知するところではなく、[FieldCharacter_ParentView](FieldCharacter_ParentView.md)側が`NotifyNoticeFinished`を呼ぶタイミングを遅らせることで実現する(詳細は[FieldCharacter_ParentView](FieldCharacter_ParentView.md).`ShowStopperReleaseNoticeAsync`参照)。
 
 ## フィールド/プロパティ
 - `_pendingMessages : Queue<string>` — 表示待ちのメッセージ。
