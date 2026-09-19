@@ -30,7 +30,7 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Gimmick/HpStopper.cs
 
 ### CommitPendingRelease()
 - `HasPendingRelease`が立っていれば`IsReleased`を`true`に、`HasPendingRelease`を`false`にして`true`を返す。予約が無ければ何もせず`false`を返す。
-- 戻り値は「この呼び出しで解除が確定したか」を表す。[HpStopperManager](HpStopperManager.md)はこれを見て、解除された敵の`ReleaseMessage`だけを通知演出へ回す。
+- 戻り値は「この呼び出しで解除が確定したか」を表す。[HpStopperManager](HpStopperManager.md)はこれを見て、解除された敵の`ReleaseMessage`だけを集めて呼び出し元へ返す。
 - [BattleLoop](BattleLoop.md)がモーション完了後に[HpStopperManager](HpStopperManager.md).`CommitPendingReleases`経由で呼ぶ。
 
 ### GetHpFloor()

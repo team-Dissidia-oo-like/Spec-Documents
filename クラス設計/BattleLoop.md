@@ -16,8 +16,9 @@ defined_file: Assets/Project/Scripts/Battle/Models/System/Rules/BattleLoop.cs
 ### RunAsync
 - publicなエントリーポイント。戦闘開始演出完了を待ってから、勝敗が決まるまで「行動者決定→ターン表示演出待ち→プレイヤー/敵の手番処理→アビリティメニュー非表示演出待ち→HPストッパー解除の確定と通知演出待ち→EndTurn」というループを回し続ける。
 - Battleシーンの初期化処理(戦闘開始時)から1回だけ呼ばれ、戦闘終了まで待機され続ける想定。
-- HPストッパーの解除確定は、手番処理が終わった後・`TurnManager.EndTurn`を呼ぶ前に[HpStopperManager](HpStopperManager.md).`CommitPendingReleases()`を呼ぶ形で行う。戻り値が`true`(=1体でも解除された)のときだけ`WaitForStopperReleaseNoticeAsync`で通知演出の完了を待つ。この位置で止めることで、`EndTurn`→`RefreshUpcomingTurns`を起点に走る[Turn_ParentView](Turn_ParentView.md)のターンアイコン退場・左シフトが、演出の後に始まる(詳細は[敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
+- HPストッパーの解除確定は、手番処理が終わった後・`TurnManager.EndTurn`を呼ぶ前に[HpStopperManager](HpStopperManager.md).`CommitPendingReleases()`を呼ぶ形で行う。戻り値(確定した解除メッセージの一覧)が1件以上あるときだけ、まず`WaitForTotalDamagePopupGoneAsync`で終了時合計ダメージポップアップの消滅を待ち、各メッセージを[HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md).`RequestNotice`してから`WaitForStopperReleaseNoticeAsync`で通知演出の完了を待つ。この位置で止めることで、`EndTurn`→`RefreshUpcomingTurns`を起点に走る[Turn_ParentView](Turn_ParentView.md)のターンアイコン退場・左シフトが、演出の後に始まる(詳細は[敵ギミック(HPストッパー)](../機能/敵ギミック(HPストッパー).md)参照)。
 - 解除の確定を[AbilityMotionState](AbilityMotionState.md).`OnMotionFinished`の購読ではなくこのループからの明示的な呼び出しにしているのは、このクラス自身も同じイベントを購読しており、両者が購読すると購読順に依存して「解除の確定が先か、ターン進行が先か」が変わってしまうため。
+- 終了時合計ダメージポップアップの消滅待ちを挟んでいるのは、合計ダメージポップアップ([DamagePopup_ParentView](DamagePopup_ParentView.md))と解除通知がどちらも同じ`OnMotionFinished`を起点に表示され始め、待たずに表示すると画面上で重なってしまうため(チケット[#176](https://app.notion.com/p/3dd5414bc8b781c99370d55371b7e243)のレビューで指摘)。[Turn_ParentView](Turn_ParentView.md)がターンアイコンの退場演出開始を合計ダメージポップアップの消滅まで待っているのと同じ考え方をここでも踏襲している。
 - 引数
   - cancellation: 戦闘ループ全体を中断するためのCancellationToken
 
@@ -31,10 +32,19 @@ else
     await ExecuteEnemyTurnAsync(actor, cancellation);
 }
 
-// HPストッパーの解除をここで確定させる。解除が発生した場合は通知演出が終わるまでターン進行を止める
+// HPストッパーの解除をここで確定させる。解除が発生した場合は、終了時合計ダメージポップアップが
+// 消えるのを待ってから通知メッセージを表示し、表示が終わるまでターン進行を止める
 // (EndTurnより前で止めることで、ターンアイコンの左シフトが演出の後になる)
-if (_hpStopperManager.CommitPendingReleases())
+var releaseMessages = _hpStopperManager.CommitPendingReleases();
+if (releaseMessages.Count > 0)
 {
+    await WaitForTotalDamagePopupGoneAsync(cancellation);
+
+    foreach (var message in releaseMessages)
+    {
+        _hpStopperReleaseNoticeState.RequestNotice(message);
+    }
+
     await WaitForStopperReleaseNoticeAsync(cancellation);
 }
 
@@ -79,10 +89,17 @@ _turnManager.EndTurn(actor);
 - 引数
   - cancellation: RunAsyncから引き継がれたCancellationToken
 
+### WaitForTotalDamagePopupGoneAsync
+- [TotalDamagePopupState](TotalDamagePopupState.md).`IsVisible`がfalseになるのを待つprivateヘルパー。`IsVisible.CurrentValue`が既にfalseなら購読すらせず即座に返る。trueの場合のみ他の待機ヘルパーと同じくUniTaskCompletionSourceでラップし、falseになった時点で購読解除しTrySetResultする。
+- RunAsyncのループ内で、[HpStopperManager](HpStopperManager.md).`CommitPendingReleases()`が1件以上のメッセージを返したときにだけ呼ばれる。[HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md).`RequestNotice`を呼ぶ**前**に呼ぶことで、終了時合計ダメージポップアップと解除通知が画面上で重ならないようにする。
+- [Turn_ParentView](Turn_ParentView.md).`ShiftNodes`が同じ`TotalDamagePopupState.IsVisible`をView側で購読して退場アニメーション開始を遅らせているのと同じ考え方([#134](https://app.notion.com/p/3c85414bc8b7818aabf3cf267d53c0e0))を、こちらはModel層のBattleLoopで行っている。
+- 引数
+  - cancellation: RunAsyncから引き継がれたCancellationToken
+
 ### WaitForStopperReleaseNoticeAsync
 - [HpStopperReleaseNoticeState](HpStopperReleaseNoticeState.md).`IsPlaying`がfalseになるのを待つprivateヘルパー。他の待機ヘルパーと同じくUniTaskCompletionSourceでラップし、falseになった時点で購読解除しTrySetResultする。
-- RunAsyncのループ内で、[HpStopperManager](HpStopperManager.md).`CommitPendingReleases()`がtrueを返したときにだけ呼ばれる。解除が無い手番では待機自体が発生しない。
-- `CommitPendingReleases()`は`RequestNotice`を通じて同期的に`IsPlaying`をtrueにしてから戻るため、この待機に入った時点で必ず「表示中」になっている(待った瞬間に既にfalseで素通りする、という取りこぼしは起きない)。
+- RunAsyncのループ内で、[HpStopperManager](HpStopperManager.md).`CommitPendingReleases()`が1件以上のメッセージを返し、`WaitForTotalDamagePopupGoneAsync`と各メッセージの`RequestNotice`呼び出しが済んだ後にだけ呼ばれる。解除が無い手番では待機自体が発生しない。
+- `RequestNotice`は同期的に`IsPlaying`をtrueにしてから戻るため、この待機に入った時点で必ず「表示中」になっている(待った瞬間に既にfalseで素通りする、という取りこぼしは起きない)。
 - 引数
   - cancellation: RunAsyncから引き継がれたCancellationToken
 

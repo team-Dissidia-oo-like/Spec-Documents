@@ -17,6 +17,7 @@ sequenceDiagram
     participant AMS as AbilityMotionState
     participant HSM as HpStopperManager
     participant Cond as HpStopperReleaseCondition
+    participant Popup as TotalDamagePopupState
     participant Notice as HpStopperReleaseNoticeState
     participant Field as FieldCharacter_ParentView
     participant TM as TurnManager
@@ -44,8 +45,11 @@ sequenceDiagram
     BLoop->>HSM: CommitPendingReleases()
     activate HSM
     HSM->>CS: 予約済みの解除を確定(IsReleased = true)
-    HSM->>Notice: RequestNotice(ReleaseMessage)
+    HSM-->>BLoop: 解除メッセージの一覧を返す
     deactivate HSM
+    BLoop->>Popup: IsVisibleがfalseになるのを待つ
+    Popup-->>BLoop: 合計ダメージポップアップが消えた
+    BLoop->>Notice: RequestNotice(message) (メッセージごとに)
     Notice->>Field: OnNoticeRequested 通知
     activate Field
     Field->>Field: 通知プレハブを生成し3秒表示して破棄
@@ -99,7 +103,10 @@ classDiagram
         +ApplyDamage(amount)
     }
     class HpStopperManager {
-        +CommitPendingReleases() bool
+        +CommitPendingReleases() IReadOnlyList~string~
+    }
+    class TotalDamagePopupState {
+        +IsVisible: ReadOnlyReactiveProperty~bool~
     }
     class HpStopperReleaseNoticeState {
         +OnNoticeRequested: Observable~string~
@@ -138,8 +145,9 @@ classDiagram
     HpStopperManager --> BattleMemberManager : Characters
     HpStopperManager --> HpStopper : MarkPendingReleaseIfSatisfied() / CommitPendingRelease()
     HpStopperManager ..> AbilityMotionState : OnMotionRequested購読
-    HpStopperManager --> HpStopperReleaseNoticeState : RequestNotice()
     BattleLoop --> HpStopperManager : CommitPendingReleases()
+    BattleLoop ..> TotalDamagePopupState : IsVisible購読
+    BattleLoop --> HpStopperReleaseNoticeState : RequestNotice()
     BattleLoop ..> HpStopperReleaseNoticeState : IsPlaying購読
     BattleLoop --> TurnManager : EndTurn()
     FieldCharacter_ParentView ..> HpStopperReleaseNoticeState : OnNoticeRequested購読
@@ -204,7 +212,11 @@ public void ApplyDamage(int amount)
 
 [HpStopperReleaseNoticeState](../クラス設計/HpStopperReleaseNoticeState.md)がModel側の窓口で、[TotalDamagePopupState](../クラス設計/TotalDamagePopupState.md)や`BattleIntroState`と同じ「Modelが要求を出し、Viewが演出して完了を通知し返す」形を踏襲している。表示すべきメッセージはキューで持ち、複数体のストッパーが同じアビリティで同時に解除された場合は1件ずつ順番に表示する。全件の表示が終わるまで`IsPlaying`が`true`であり続ける。
 
-[BattleLoop](../クラス設計/BattleLoop.md)は、`CommitPendingReleases()`が`true`(=1体でも解除された)を返したときだけ`IsPlaying`が`false`に戻るのを待つ。待つ位置は`TurnManager.EndTurn(actor)`の**直前**。ターンアイコンの退場・左シフトは`EndTurn`→`RefreshUpcomingTurns`を起点に[Turn_ParentView](../クラス設計/Turn_ParentView.md)が走らせるため、`EndTurn`より前で止めれば「演出が終わってからターンアイコンがずれる」という要求がそのまま満たされる。
+**通知は終了時合計ダメージポップアップが画面から消えてから表示する。** 合計ダメージポップアップ([DamagePopup_ParentView](../クラス設計/DamagePopup_ParentView.md))も解除通知も同じ`AbilityMotionState.OnMotionFinished`を起点に表示され始めるため、待たずに表示すると両者が同時に重なって見える(チケット[#176](https://app.notion.com/p/3dd5414bc8b781c99370d55371b7e243)のレビューで指摘)。[Turn_ParentView](../クラス設計/Turn_ParentView.md)がターンアイコンの退場演出開始を合計ダメージポップアップの消滅まで待っているのと同じ理由・同じ考え方。
+
+[HpStopperReleaseNoticeState](../クラス設計/HpStopperReleaseNoticeState.md)自体は[TotalDamagePopupState](../クラス設計/TotalDamagePopupState.md)を知らない。待ち合わせの責務は[BattleLoop](../クラス設計/BattleLoop.md)に置いた。[BattleLoop](../クラス設計/BattleLoop.md)は元々複数の演出完了通知をUniTaskでラップして直列に待つ役割を持っており(`WaitForMotionFinishedAsync`などと同じ形)、そこに1つ待機ステップを足すだけで済む。[HpStopperManager](../クラス設計/HpStopperManager.md).`CommitPendingReleases()`はストッパーの解除確定だけを行い、確定した敵の`ReleaseMessage`一覧を返すところまでに責務をとどめ、実際に`RequestNotice`を呼んで表示を開始するタイミングの制御は[BattleLoop](../クラス設計/BattleLoop.md)に委ねている。
+
+[BattleLoop](../クラス設計/BattleLoop.md)は、`CommitPendingReleases()`が返したメッセージ一覧が1件以上あるときだけ、まず`TotalDamagePopupState.IsVisible`が`false`になるのを待ち(`WaitForTotalDamagePopupGoneAsync`。表示中でなければ待たずに素通りする)、そのうえで各メッセージを`RequestNotice`してから`IsPlaying`が`false`に戻るのを待つ。待つ位置は`TurnManager.EndTurn(actor)`の**直前**。ターンアイコンの退場・左シフトは`EndTurn`→`RefreshUpcomingTurns`を起点に[Turn_ParentView](../クラス設計/Turn_ParentView.md)が走らせるため、`EndTurn`より前で止めれば「演出が終わってからターンアイコンがずれる」という要求がそのまま満たされる。
 
 ```csharp
 if (actor.Team == CharacterTeam.Player)
@@ -216,10 +228,19 @@ else
     await ExecuteEnemyTurnAsync(actor, cancellation);
 }
 
-// HPストッパーの解除をここで確定させる。解除が発生した場合は通知演出が終わるまでターン進行を止める
+// HPストッパーの解除をここで確定させる。解除が発生した場合は、終了時合計ダメージポップアップが
+// 消えるのを待ってから通知メッセージを表示し、表示が終わるまでターン進行を止める
 // (EndTurnより前で止めることで、ターンアイコンの左シフトが演出の後になる)
-if (_hpStopperManager.CommitPendingReleases())
+var releaseMessages = _hpStopperManager.CommitPendingReleases();
+if (releaseMessages.Count > 0)
 {
+    await WaitForTotalDamagePopupGoneAsync(cancellation);
+
+    foreach (var message in releaseMessages)
+    {
+        _hpStopperReleaseNoticeState.RequestNotice(message);
+    }
+
     await WaitForStopperReleaseNoticeAsync(cancellation);
 }
 
@@ -229,8 +250,6 @@ _turnManager.EndTurn(actor);
 View側は[FieldCharacter_ParentView](../クラス設計/FieldCharacter_ParentView.md)が担当する。アビリティ名ポップアップの表示先(`_abilityNameUiRoot`)と表示位置(`_abilityNameAnchoredPosition`)を既に持っており、通知メッセージも同じ位置に出すため、別Viewを新設せずここに同居させる。生成するプレハブはアビリティ名ポップアップ(`AbilityNameObject`)と同じ構成で、貼り付けるスクリプトだけ[HpStopperReleaseNotice_View](../クラス設計/HpStopperReleaseNotice_View.md)に差し替えたものを新規に用意する。
 
 表示秒数は`_stopperReleaseNoticeSeconds`(既定値3)としてInspectorから調整できるようにし、アビリティ名ポップアップの`_abilityNameDisplaySeconds`とは別フィールドにする。
-
-なお、終了時合計ダメージポップアップ([TotalDamagePopupState](../クラス設計/TotalDamagePopupState.md))はこの演出と同時に画面に出ている可能性がある(ポップアップの消滅待ちは[Turn_ParentView](../クラス設計/Turn_ParentView.md)側にあり、`EndTurn`より後の話のため)。重なりが見栄え上問題になるかは実機での検証時に確認する。
 
 ## スコープ外
 - **ダメージ表示への反映。** [AbilityMotionState](../クラス設計/AbilityMotionState.md)の`OnHit`/`OnMotionFinished`が通知するダメージ量は計算上の値のままとし、クランプは[CharacterStatus](../クラス設計/CharacterStatus.md)のHP反映だけに閉じる。結果として、ストッパー発動中はダメージポップアップの数値とHPバーの減少量が一致しない状態になるが、これは意図した仕様。
