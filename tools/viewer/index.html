@@ -1,0 +1,1075 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec-Documents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{
+  --bg:#f6f7fa; --surface:#ffffff; --surface-2:#eef1f6;
+  --ink:#191e29; --ink-2:#434b5c; --muted:#6b7488;
+  --line:#dde2eb; --line-2:#c9d1de;
+  --accent:#2d55c4; --accent-soft:#e8edfb;
+  --irrev:#b23c0a; --irrev-soft:#fbe9df;
+  --local:#8a5a08; --local-soft:#fbf1dc;
+  --tune:#0c6b63; --tune-soft:#ddf2ef;
+  --del:#9b2242;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#111520; --surface:#181d2a; --surface-2:#1f2533;
+    --ink:#e7eaf2; --ink-2:#b9c0ce; --muted:#8d96a8;
+    --line:#2a3141; --line-2:#3a4354;
+    --accent:#8aa8ff; --accent-soft:#1d2744;
+    --irrev:#ff9a5c; --irrev-soft:#372014;
+    --local:#f0c04a; --local-soft:#332814;
+    --tune:#5fd9c7; --tune-soft:#0f2e2b;
+    --del:#f2819c;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111520; --surface:#181d2a; --surface-2:#1f2533;
+  --ink:#e7eaf2; --ink-2:#b9c0ce; --muted:#8d96a8;
+  --line:#2a3141; --line-2:#3a4354;
+  --accent:#8aa8ff; --accent-soft:#1d2744;
+  --irrev:#ff9a5c; --irrev-soft:#372014;
+  --local:#f0c04a; --local-soft:#332814;
+  --tune:#5fd9c7; --tune-soft:#0f2e2b;
+  --del:#f2819c;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:var(--sans); font-size:15px; line-height:1.85;
+  -webkit-font-smoothing:antialiased;
+}
+.shell{display:grid; grid-template-columns:262px minmax(0,1fr); min-height:100%}
+
+/* ---------- rail ---------- */
+.rail{
+  border-right:1px solid var(--line); padding:24px 18px 48px;
+  position:sticky; top:0; align-self:start; max-height:100vh; overflow-y:auto; background:var(--bg);
+}
+.brand{display:flex; align-items:baseline; gap:8px; margin:0 0 4px}
+.brand b{font-size:15px; letter-spacing:-.01em}
+.brand span{font-family:var(--mono); font-size:10px; color:var(--muted)}
+.rail-root{
+  font-family:var(--mono); font-size:10px; color:var(--muted); word-break:break-all;
+  line-height:1.6; margin:0 0 18px; padding-bottom:16px; border-bottom:1px solid var(--line);
+}
+.grp{margin-bottom:18px}
+.grp-flat{margin-bottom:14px}
+/* 第1階層（目次 / システム / 設計判断）の境界に水平線を引く。
+   配下グループは親の <ul> の中にいて直接の子ではないため、ここには掛からない */
+#file-list > .grp + .grp{border-top:1px solid var(--line); padding-top:16px}
+.grp-h{display:flex; align-items:center; gap:3px; margin:0 0 7px}
+
+/* 折りたたみのキャレット。見出しのクリック（＝土台へ移動）とは別の当たり判定にする */
+.grp-toggle{
+  font:inherit; cursor:pointer; background:none; border:none; padding:4px 3px; margin:0;
+  display:flex; align-items:center; justify-content:center; flex:none; border-radius:3px;
+}
+.grp-toggle::before{
+  content:""; width:0; height:0;
+  border-left:4px solid var(--muted); border-top:3.5px solid transparent; border-bottom:3.5px solid transparent;
+  transition:transform .14s ease;
+}
+.grp-toggle[aria-expanded="true"]::before{transform:rotate(90deg)}
+.grp-toggle:hover{background:var(--surface-2)}
+.grp-toggle:hover::before{border-left-color:var(--accent)}
+
+/* 第1階層（システム / 設計判断）が一番強い。ここが区分けの単位 */
+.grp-h .grp-title{
+  font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase;
+  font-weight:700; color:var(--ink); text-decoration:none;
+  padding:3px 4px; border-radius:4px; flex:1 1 auto;
+}
+.grp-h a.grp-title:hover{color:var(--accent); background:var(--surface-2)}
+.grp-h .grp-n{
+  font-family:var(--mono); font-size:10px; color:var(--muted);
+  font-variant-numeric:tabular-nums; flex:none; padding-right:4px;
+}
+
+/* 配下を持つページ（土台）は、兄弟のファイル行とまったく同じ見え方にする。
+   ここを強調すると、第1階層より目立ってしまい区分けが読めなくなる。
+   キャレットのぶん右へずれないよう、文字の左端をファイル行（border2px+padding9px）に揃える */
+.grp-sub>.grp-h{gap:1px}
+.grp-sub>.grp-h>.grp-toggle{padding:4px 1px}
+.grp-sub>.grp-h>.grp-title{
+  font-family:var(--sans); font-size:13px; letter-spacing:0; text-transform:none;
+  font-weight:400; color:var(--ink-2); padding:6px 2px;
+}
+.grp-sub>.grp-h>a.grp-title:hover{background:var(--surface-2); color:var(--ink)}
+.grp-sub>.grp-h>.grp-title.on{background:var(--accent-soft); color:var(--accent); font-weight:700}
+.grp ul[hidden]{display:none}
+.grp ul{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:1px}
+.grp a{
+  display:flex; align-items:baseline; gap:8px; text-decoration:none; color:var(--ink-2);
+  font-size:13px; line-height:1.5; padding:6px 9px; border-radius:5px;
+  border-left:2px solid transparent; word-break:break-word;
+}
+.grp a:hover{background:var(--surface-2); color:var(--ink)}
+.grp a.on{background:var(--accent-soft); color:var(--accent); border-left-color:var(--accent); font-weight:700}
+.grp a .ln{
+  margin-left:auto; font-family:var(--mono); font-size:10px; color:var(--muted);
+  font-variant-numeric:tabular-nums; flex:none;
+}
+/* 配下グループは親の <ul> の中の1項目として入る。
+   自分自身にはインデントも区切り線も付けない（付けると直前のファイル行の子に見えてしまう）。
+   右へ寄せるのは「その配下の一覧」だけ。 */
+.grp-nest{margin:0; padding:0}
+.grp-sub{margin:0}
+.grp-sub>.grp-h{margin:0}
+.grp-sub>ul{margin:1px 0 3px 16px; padding-left:7px; border-left:1px solid var(--line)}
+.rail-tools{display:flex; flex-wrap:wrap; gap:6px; border-top:1px solid var(--line); padding-top:16px}
+
+/* ---------- main ---------- */
+main{padding:34px 28px 110px 40px; min-width:0}
+.doc-meta{
+  display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 10px;
+  font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted);
+}
+h1{font-size:30px; line-height:1.35; font-weight:700; letter-spacing:-.01em; margin:0 0 14px; text-wrap:balance}
+h2{font-size:21px; font-weight:700; line-height:1.45; margin:34px 0 14px; letter-spacing:-.005em; text-wrap:balance}
+h3{font-size:16px; font-weight:700; margin:26px 0 10px}
+p{max-width:64ch; margin:0 0 14px}
+ul,ol{max-width:64ch; margin:0 0 15px; padding-left:1.35em}
+li{margin:0 0 7px; line-height:1.78}
+li::marker{color:var(--line-2)}
+hr{border:none; border-top:1px solid var(--line); margin:34px 0}
+code{font-family:var(--mono); font-size:.86em; background:var(--surface-2); padding:1.5px 5px; border-radius:4px; color:var(--ink)}
+a{color:var(--accent)}
+strong{font-weight:700; color:var(--ink)}
+blockquote{margin:0 0 15px; padding:2px 0 2px 15px; border-left:3px solid var(--line-2); color:var(--ink-2)}
+pre:not(.mmd-src){
+  font-family:var(--mono); font-size:12px; line-height:1.72; background:var(--surface-2);
+  border:1px solid var(--line); border-radius:7px; padding:15px 17px; overflow-x:auto; margin:0 0 16px;
+  color:var(--ink-2);
+}
+pre code{background:none; padding:0; font-size:inherit; color:inherit}
+.mmd-src{display:none}
+
+/* ---------- tables ---------- */
+.tw{overflow-x:auto; margin:0 0 16px; border:1px solid var(--line); border-radius:7px; background:var(--surface)}
+table{border-collapse:collapse; width:100%; font-size:13.5px; line-height:1.65}
+th,td{text-align:left; padding:10px 14px; border-bottom:1px solid var(--line); vertical-align:top}
+thead th{
+  background:var(--surface-2); font-size:11px; font-family:var(--mono); letter-spacing:.1em;
+  text-transform:uppercase; color:var(--muted); font-weight:600; white-space:nowrap;
+}
+tbody tr:last-child td{border-bottom:none}
+td code{background:var(--bg)}
+
+/* ---------- details ---------- */
+details{border:1px solid var(--line); border-radius:7px; background:var(--surface); margin:0 0 10px}
+summary{
+  cursor:pointer; padding:12px 16px; font-weight:700; font-size:14.5px; list-style:none;
+  display:flex; align-items:center; gap:10px; border-radius:7px;
+}
+summary::-webkit-details-marker{display:none}
+summary::before{
+  content:""; width:0; height:0; flex:none;
+  border-left:5px solid var(--muted); border-top:4px solid transparent; border-bottom:4px solid transparent;
+  transition:transform .14s ease;
+}
+details[open]>summary::before{transform:rotate(90deg) translateX(1px)}
+summary:hover{color:var(--accent)}
+summary:hover::before{border-left-color:var(--accent)}
+.d-body{padding:14px 16px 18px; border-top:1px solid var(--line)}
+.d-body>*:last-child{margin-bottom:0}
+.d-body h3:first-child{margin-top:0}
+
+/* ---------- decision cards ---------- */
+.dec{
+  border:1px solid var(--line); border-left:3px solid var(--line-2); border-radius:6px;
+  background:var(--surface); padding:15px 17px; margin:0 0 9px;
+}
+.dec[data-rev="不可逆"]{border-left-color:var(--irrev)}
+.dec[data-rev="局所的"]{border-left-color:var(--local)}
+.dec[data-rev="調整可能"]{border-left-color:var(--tune)}
+.dec-head{display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; margin-bottom:11px}
+.dec-id{font-family:var(--mono); font-size:11.5px; font-weight:600; color:var(--muted); font-variant-numeric:tabular-nums}
+.dec-t{font-weight:700; font-size:15px; line-height:1.55; flex:1 1 100%; margin:0; text-wrap:balance}
+.tag{font-family:var(--mono); font-size:10.5px; font-weight:600; padding:2.5px 8px; border-radius:4px; letter-spacing:.03em; white-space:nowrap}
+.tag.t-irrev{background:var(--irrev-soft); color:var(--irrev)}
+.tag.t-local{background:var(--local-soft); color:var(--local)}
+.tag.t-tune{background:var(--tune-soft); color:var(--tune)}
+.tag.t-src{background:var(--surface-2); color:var(--muted)}
+.dec dl{margin:0; display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px 14px; font-size:13.5px; line-height:1.78}
+.dec dt{font-weight:700; color:var(--muted); font-size:11.5px; font-family:var(--mono); letter-spacing:.05em; padding-top:3px; white-space:nowrap}
+.dec dd{margin:0; color:var(--ink-2); max-width:60ch}
+.dec dd strong{color:var(--ink)}
+
+/* ---------- 横断から適用されている判断 ---------- */
+.xc-box{
+  margin:0 0 26px; padding:14px 16px 16px;
+  border:1px dashed var(--line-2); border-radius:8px; background:var(--surface-2);
+}
+.xc-h{
+  font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--muted); margin:0 0 7px; display:flex; align-items:center; gap:8px;
+}
+.xc-h::before{
+  content:""; width:14px; height:0; border-top:2px dashed var(--muted); flex:none;
+}
+.xc-note{font-size:12.5px; line-height:1.7; color:var(--ink-2); margin:0 0 11px; max-width:62ch}
+.xc-note strong{color:var(--ink)}
+.xc-list{display:flex; flex-direction:column; gap:7px}
+
+.dec.xc{
+  padding:0; border-style:dashed; border-left-style:solid; background:var(--surface);
+}
+.dec.xc>summary{padding:11px 14px; flex-wrap:wrap; gap:7px}
+.dec.xc>summary::before{border-left-color:var(--muted)}
+.dec.xc .xc-t{font-weight:700; font-size:14px; line-height:1.5; flex:1 1 100%; margin:0; text-wrap:balance}
+.dec.xc .d-body{padding:13px 14px 15px}
+.xc-badge{
+  font-family:var(--mono); font-size:9.5px; font-weight:600; letter-spacing:.08em;
+  padding:2.5px 7px; border-radius:4px; border:1px dashed var(--line-2); color:var(--muted); white-space:nowrap;
+}
+.xc-apply{
+  font-size:12.5px; line-height:1.72; margin:0 0 12px; padding:9px 12px;
+  background:var(--surface-2); border-radius:5px; color:var(--ink-2); max-width:none;
+}
+.xc-apply b{color:var(--ink)}
+.xc-apply .k{
+  font-family:var(--mono); font-size:10px; letter-spacing:.1em; text-transform:uppercase;
+  color:var(--muted); display:block; margin-bottom:2px;
+}
+.xc-err{font-size:12.5px; color:var(--del); margin:0}
+
+/* ---------- filter ---------- */
+.filter{
+  display:flex; flex-wrap:wrap; gap:7px; align-items:center; margin:0 0 16px;
+  padding:12px 14px; background:var(--surface); border:1px solid var(--line); border-radius:7px;
+}
+.flabel{font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-right:4px}
+.chip{
+  font:inherit; font-size:12.5px; font-weight:700; cursor:pointer; padding:5px 12px; border-radius:20px;
+  border:1px solid var(--line-2); background:transparent; color:var(--ink-2); line-height:1.5;
+}
+.chip:hover{border-color:var(--accent); color:var(--accent)}
+.chip[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:#fff}
+.chip[data-rev="不可逆"][aria-pressed="true"]{background:var(--irrev); border-color:var(--irrev); color:#fff}
+.chip[data-rev="局所的"][aria-pressed="true"]{background:var(--local); border-color:var(--local); color:#fff}
+.chip[data-rev="調整可能"][aria-pressed="true"]{background:var(--tune); border-color:var(--tune); color:#fff}
+.fcount{margin-left:auto; font-family:var(--mono); font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+
+/* ---------- mermaid ---------- */
+.mmd{
+  border:1px solid var(--line); border-radius:7px; background:var(--surface);
+  padding:18px 12px; margin:0 0 16px; overflow-x:auto; text-align:center;
+}
+.mmd svg{max-width:100%; height:auto}
+.mmd.err{text-align:left; color:var(--del); font-family:var(--mono); font-size:12px; white-space:pre-wrap; padding:14px 16px}
+
+/* ---------- 関連ページ ---------- */
+.rel{margin:0 0 30px}
+.rel-h{
+  font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--muted); margin:0 0 9px;
+}
+.rel-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:8px}
+.rel-card{
+  display:flex; flex-direction:column; gap:3px; text-decoration:none;
+  border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:6px;
+  background:var(--surface); padding:11px 14px; color:var(--ink);
+}
+.rel-card:hover{border-color:var(--accent); background:var(--accent-soft)}
+.rel-card .t{font-weight:700; font-size:14px; line-height:1.5; color:var(--accent)}
+.rel-card .d{font-size:12px; line-height:1.6; color:var(--ink-2)}
+.rel-card.plain{border-left-color:var(--line-2); cursor:default}
+.rel-card.plain:hover{border-color:var(--line); background:var(--surface)}
+.rel-card.plain .t{color:var(--ink-2); font-weight:600; font-size:12.5px; font-family:var(--mono)}
+.rel-card.plain .t code{background:var(--surface-2)}
+
+/* ---------- frontmatter ---------- */
+.fm{
+  display:flex; flex-wrap:wrap; gap:6px; margin:0 0 18px; padding:11px 14px;
+  background:var(--surface-2); border-radius:7px; font-family:var(--mono); font-size:11px; color:var(--muted);
+}
+.fm b{color:var(--ink-2); font-weight:600}
+
+/* ---------- buttons / states ---------- */
+.btn{
+  font:inherit; font-size:11.5px; font-family:var(--mono); cursor:pointer; padding:5px 10px;
+  border-radius:5px; border:1px solid var(--line-2); background:var(--surface); color:var(--ink-2);
+}
+.btn:hover{border-color:var(--accent); color:var(--accent)}
+.btn[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:#fff}
+.toolbar{display:flex; gap:7px; flex-wrap:wrap; margin:0 0 20px}
+.state{color:var(--muted); font-size:14px; padding:40px 0}
+.state code{font-size:12px}
+.raw{
+  font-family:var(--mono); font-size:12.5px; line-height:1.8; white-space:pre-wrap; word-break:break-word;
+  background:var(--surface); border:1px solid var(--line); border-radius:7px; padding:18px 20px; color:var(--ink-2);
+}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:3px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+@media (max-width:880px){
+  .shell{grid-template-columns:1fr}
+  .rail{position:static; max-height:none; border-right:none; border-bottom:1px solid var(--line)}
+  main{padding:24px 16px 80px}
+  h1{font-size:25px}
+  h2{font-size:19px}
+  .dec dl{grid-template-columns:1fr; gap:3px 0}
+  .dec dt{padding-top:9px}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail">
+    <p class="brand"><b>Spec-Documents</b><span>viewer</span></p>
+    <p class="rail-root" id="root-path">読み込み中…</p>
+    <div id="file-list"></div>
+    <div class="rail-tools">
+      <button class="btn" id="theme-btn" type="button">テーマ切替</button>
+      <button class="btn" id="reload-btn" type="button">再読み込み</button>
+    </div>
+  </nav>
+  <main id="main"><p class="state">読み込み中…</p></main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var main = document.getElementById('main');
+  var fileListEl = document.getElementById('file-list');
+  var index = null;
+  var currentPath = null;
+  var currentRaw = '';
+  var showRaw = false;
+  var mmdSeq = 0;
+
+  var REV = { '不可逆': 't-irrev', '局所的': 't-local', '調整可能': 't-tune' };
+
+  // ---------- theme ----------
+  function resolvedTheme() {
+    var explicit = document.documentElement.getAttribute('data-theme');
+    if (explicit) return explicit;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function initMermaid() {
+    if (!window.mermaid) return;
+    window.mermaid.initialize({
+      startOnLoad: false,
+      theme: resolvedTheme() === 'dark' ? 'dark' : 'default',
+      fontFamily: '"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic UI",system-ui,sans-serif',
+      sequence: { useMaxWidth: true, wrap: true, width: 170 },
+      flowchart: { useMaxWidth: true },
+    });
+  }
+  document.getElementById('theme-btn').addEventListener('click', function () {
+    document.documentElement.setAttribute('data-theme', resolvedTheme() === 'dark' ? 'light' : 'dark');
+    initMermaid();
+    if (currentPath) render(currentPath, currentRaw);
+  });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+    if (!document.documentElement.getAttribute('data-theme')) {
+      initMermaid();
+      if (currentPath) render(currentPath, currentRaw);
+    }
+  });
+
+  // ---------- helpers ----------
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function splitFrontmatter(text) {
+    if (text.slice(0, 3) !== '---') return { fm: null, body: text };
+    var end = text.indexOf('\n---', 3);
+    if (end === -1) return { fm: null, body: text };
+    var nl = text.indexOf('\n', end + 1);
+    return { fm: text.slice(4, end).trim(), body: nl === -1 ? '' : text.slice(nl + 1) };
+  }
+
+  // marked はリンク先を encodeURI するため、href は %E6%A8%AA… の形で返ってくる。
+  // そのまま fetch 用に encodeURIComponent すると二重エンコードになり 404 になるので、
+  // パスを扱う前に必ず1回デコードして「生の日本語」に正規化しておく。
+  function decodePath(s) {
+    try { return decodeURIComponent(s); } catch (e) { return s; }
+  }
+
+  // 相対パス（../設計判断/敵ギミック.md）を DOCS からの相対パスへ畳む
+  function resolveRel(fromPath, href) {
+    var base = decodePath(fromPath).split('/').slice(0, -1);
+    var parts = decodePath(href).split('/');
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i] === '.' || parts[i] === '') continue;
+      if (parts[i] === '..') base.pop();
+      else base.push(parts[i]);
+    }
+    return base.join('/');
+  }
+
+  // ---------- enhancers ----------
+
+  // ```mermaid フェンスを図に差し替える（Artifactのネイティブ描画には頼らない）
+  function enhanceMermaid(root) {
+    var blocks = root.querySelectorAll('pre > code.language-mermaid');
+    Array.prototype.forEach.call(blocks, function (code) {
+      var src = code.textContent;
+      var box = el('div', 'mmd');
+      var pre = code.parentNode;
+      pre.parentNode.replaceChild(box, pre);
+      if (!window.mermaid) {
+        box.className = 'mmd err';
+        box.textContent = 'mermaid を読み込めませんでした（オフライン？）\n\n' + src;
+        return;
+      }
+      var id = 'mmd-' + (++mmdSeq);
+      try {
+        window.mermaid.render(id, src).then(
+          function (out) { box.innerHTML = out.svg; },
+          function (err) {
+            box.className = 'mmd err';
+            box.textContent = 'Mermaid 構文エラー: ' + (err && err.message ? err.message : err) + '\n\n' + src;
+          }
+        );
+      } catch (err) {
+        box.className = 'mmd err';
+        box.textContent = 'Mermaid 構文エラー: ' + err.message + '\n\n' + src;
+      }
+    });
+  }
+
+  function wrapTables(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('table'), function (t) {
+      if (t.parentNode && t.parentNode.classList.contains('tw')) return;
+      var w = el('div', 'tw');
+      t.parentNode.replaceChild(w, t);
+      w.appendChild(t);
+    });
+  }
+
+  function rewriteLinks(root, fromPath) {
+    Array.prototype.forEach.call(root.querySelectorAll('a[href]'), function (a) {
+      var href = a.getAttribute('href');
+      if (/^[a-z]+:/i.test(href) || href.charAt(0) === '#') return;
+      if (!/\.md(#.*)?$/i.test(href)) return;
+      a.setAttribute('href', '#/' + resolveRel(fromPath, href.replace(/#.*$/, '')));
+    });
+  }
+
+  // 「- **決定**: ...」の箇条書きを定義リストにする
+  function listToDl(ul) {
+    var dl = document.createElement('dl');
+    var ok = false;
+    Array.prototype.forEach.call(ul.children, function (li) {
+      var strong = li.querySelector('strong');
+      if (!strong || strong !== li.firstElementChild) return;
+      ok = true;
+      var dt = el('dt', null, strong.textContent.replace(/[:：]\s*$/, ''));
+      var dd = document.createElement('dd');
+      strong.remove();
+      var html = li.innerHTML.replace(/^\s*[:：]\s*/, '');
+      dd.innerHTML = html;
+      dl.appendChild(dt);
+      dl.appendChild(dd);
+    });
+    return ok ? dl : null;
+  }
+
+  // `不可逆` / `設計` の行をバッジに変換し、可逆性を返す
+  function tagsFromLine(p) {
+    var codes = p.querySelectorAll('code');
+    if (!codes.length || codes.length > 3) return null;
+    var values = Array.prototype.map.call(codes, function (c) { return c.textContent.trim(); });
+    if (p.textContent.replace(/[`\s\/・]/g, '') !== values.join('')) return null;
+    var rev = null;
+    var frag = document.createDocumentFragment();
+    values.forEach(function (v) {
+      var known = REV[v];
+      if (known && !rev) rev = v;
+      frag.appendChild(el('span', 'tag ' + (known || 't-src'), v));
+    });
+    return { rev: rev, frag: frag };
+  }
+
+  // 「## 関連ページ」の箇条書きをリンクカードの並びにする。折りたたまず常に開いたまま置く
+  function relatedBlock(items) {
+    var box = el('div', 'rel');
+    box.appendChild(el('p', 'rel-h', '関連ページ'));
+    var grid = el('div', 'rel-grid');
+    items.forEach(function (li) {
+      var a = li.querySelector('a');
+      var card = el(a ? 'a' : 'div', 'rel-card' + (a ? '' : ' plain'));
+      if (a) card.setAttribute('href', decodePath(a.getAttribute('href')));
+      var title = el('span', 't');
+      var desc = el('span', 'd');
+      // 「— 説明」で見出しと説明に分ける
+      var parts = li.innerHTML.split(/\s*—\s*/);
+      title.innerHTML = a ? a.textContent : parts[0];
+      if (parts.length > 1) desc.innerHTML = parts.slice(1).join(' — ');
+      card.appendChild(title);
+      if (desc.innerHTML) card.appendChild(desc);
+      grid.appendChild(card);
+    });
+    box.appendChild(grid);
+    return box;
+  }
+
+  // 横断.md を取得して D-0NN ごとに分解しておく（1ファイル1回だけ）
+  var xcCache = {};
+  function loadCrossCutting(docPath) {
+    if (!xcCache[docPath]) {
+      xcCache[docPath] = fetch('/docs/' + docPath.split('/').map(encodeURIComponent).join('/'))
+        .then(function (r) {
+          if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
+          return r.text();
+        })
+        .then(function (text) {
+          var holder = el('div');
+          holder.innerHTML = window.marked.parse(splitFrontmatter(text).body, { gfm: true });
+          var map = {}, cur = null;
+          Array.prototype.slice.call(holder.childNodes).forEach(function (n) {
+            if (n.nodeType !== 1) return;
+            if (n.tagName === 'H2') {
+              var m = n.textContent.trim().match(/^(D-\d+)\s+(.*)$/);
+              cur = m ? (map[m[1]] = {
+                id: m[1],
+                titleHtml: n.innerHTML.replace(/^\s*D-\d+\s+/, ''),
+                rev: null, tagsHtml: '', bodyHtml: ''
+              }) : null;
+              return;
+            }
+            if (!cur) return;
+            if (!cur.tagsHtml && n.tagName === 'P') {
+              var res = tagsFromLine(n);
+              if (res) {
+                cur.rev = res.rev;
+                var tmp = el('span');
+                tmp.appendChild(res.frag);
+                cur.tagsHtml = tmp.innerHTML;
+                return;
+              }
+            }
+            if (n.tagName === 'UL') {
+              var dl = listToDl(n);
+              if (dl) { cur.bodyHtml += dl.outerHTML; return; }
+            }
+            cur.bodyHtml += n.outerHTML || '';
+          });
+          return map;
+        });
+    }
+    return xcCache[docPath];
+  }
+
+  // 「## 横断から適用されている判断」を、横断.md の本体を引いてくるトグルの並びにする
+  function crossBlock(items, fromPath) {
+    var box = el('div', 'xc-box');
+    box.appendChild(el('p', 'xc-h', '横断から適用されている判断'));
+    var note = el('p', 'xc-note');
+    note.innerHTML = 'このシステムは<strong>横断</strong>の以下の項目にも従っている。'
+      + '共通処理ではないので<strong>コードを辿っても繋がりは見えない</strong>。'
+      + '中身は <code>設計判断/横断.md</code> から引いているので、原本はひとつ。';
+    box.appendChild(note);
+
+    var list = el('div', 'xc-list');
+    box.appendChild(list);
+
+    // 「- [D-010](横断.md) — タイトル（このシステムでの現れ方）」を分解する
+    var specs = items.map(function (li) {
+      var a = li.querySelector('a');
+      var idMatch = li.textContent.match(/D-\d+/);
+      var rest = li.innerHTML.split(/\s*—\s*/).slice(1).join(' — ');
+      var m = rest.match(/^([\s\S]*?)（([\s\S]*)）\s*$/);
+      return {
+        id: idMatch ? idMatch[0] : '',
+        href: a ? decodePath(a.getAttribute('href')) : '横断.md',
+        title: m ? m[1] : rest,
+        apply: m ? m[2] : ''
+      };
+    }).filter(function (s) { return s.id; });
+
+    if (!specs.length) return box;
+
+    var target = resolveRel(fromPath, specs[0].href);
+    loadCrossCutting(target).then(function (map) {
+      list.innerHTML = '';
+      specs.forEach(function (s) {
+        var src = map[s.id];
+        var d = el('details', 'dec xc');
+        if (src && src.rev) d.setAttribute('data-rev', src.rev);
+
+        var sum = el('summary');
+        sum.appendChild(el('span', 'dec-id', s.id));
+        if (src && src.tagsHtml) {
+          var holder = el('span');
+          holder.innerHTML = src.tagsHtml;
+          while (holder.firstChild) sum.appendChild(holder.firstChild);
+        }
+        sum.appendChild(el('span', 'xc-badge', '横断'));
+        var t = el('span', 'xc-t');
+        t.innerHTML = (src && src.titleHtml) || s.title;
+        sum.appendChild(t);
+        d.appendChild(sum);
+
+        var body = el('div', 'd-body');
+        if (s.apply) {
+          var ap = el('p', 'xc-apply');
+          ap.appendChild(el('span', 'k', 'このシステムでの現れ方'));
+          var txt = el('span');
+          txt.innerHTML = s.apply;
+          ap.appendChild(txt);
+          body.appendChild(ap);
+        }
+        if (src) {
+          var inner = el('div');
+          inner.innerHTML = src.bodyHtml;
+          while (inner.firstChild) body.appendChild(inner.firstChild);
+        } else {
+          body.appendChild(el('p', 'xc-err', s.id + ' が 横断.md に見つかりません。'));
+        }
+        d.appendChild(body);
+        list.appendChild(d);
+      });
+      rewriteLinks(list, target);
+    }, function (err) {
+      list.innerHTML = '';
+      list.appendChild(el('p', 'xc-err', '横断.md を読み込めませんでした: ' + err.message));
+    });
+
+    return box;
+  }
+
+  // h2 ごとに区切り、D-0NN はカード、それ以外は折りたたみセクションにする
+  function sectionize(root, isLedger) {
+    var out = document.createDocumentFragment();
+    var head = document.createDocumentFragment();
+    var nodes = Array.prototype.slice.call(root.childNodes);
+    var runs = [];
+    var cur = null;
+
+    nodes.forEach(function (n) {
+      if (n.nodeType === 1 && n.tagName === 'H2') {
+        cur = { h2: n, body: [] };
+        runs.push(cur);
+      } else if (cur) {
+        cur.body.push(n);
+      } else {
+        head.appendChild(n);
+      }
+    });
+
+    out.appendChild(head);
+
+    runs.forEach(function (run) {
+      var title = run.h2.textContent.trim();
+      var m = title.match(/^(D-\d+)\s+(.*)$/);
+
+      if (title === '関連ページ') {
+        var ul = run.body.filter(function (n) { return n.nodeType === 1 && n.tagName === 'UL'; })[0];
+        if (ul) {
+          out.appendChild(relatedBlock(Array.prototype.slice.call(ul.children)));
+          return;
+        }
+      }
+
+      if (title === '横断から適用されている判断') {
+        var xul = run.body.filter(function (n) { return n.nodeType === 1 && n.tagName === 'UL'; })[0];
+        if (xul) {
+          out.appendChild(crossBlock(Array.prototype.slice.call(xul.children), currentPath));
+          return;
+        }
+      }
+
+      if (isLedger && m) {
+        var card = el('article', 'dec');
+        var h = el('div', 'dec-head');
+        h.appendChild(el('span', 'dec-id', m[1]));
+        var t = el('p', 'dec-t');
+        t.innerHTML = run.h2.innerHTML.replace(/^\s*D-\d+\s+/, '');
+        var rest = document.createDocumentFragment();
+        var tagged = false;
+        run.body.forEach(function (n) {
+          if (n.nodeType === 1 && !tagged && n.tagName === 'P') {
+            var res = tagsFromLine(n);
+            if (res) {
+              tagged = true;
+              if (res.rev) card.setAttribute('data-rev', res.rev);
+              h.appendChild(res.frag);
+              return;
+            }
+          }
+          if (n.nodeType === 1 && n.tagName === 'UL') {
+            var dl = listToDl(n);
+            if (dl) { rest.appendChild(dl); return; }
+          }
+          rest.appendChild(n);
+        });
+        h.appendChild(t);
+        card.appendChild(h);
+        card.appendChild(rest);
+        out.appendChild(card);
+        return;
+      }
+
+      var d = el('details');
+      d.open = true;
+      var s = el('summary');
+      s.innerHTML = run.h2.innerHTML;
+      var b = el('div', 'd-body');
+      run.body.forEach(function (n) {
+        if (n.nodeType === 1 && n.tagName === 'HR') return;
+        b.appendChild(n);
+      });
+      d.appendChild(s);
+      d.appendChild(b);
+      out.appendChild(d);
+    });
+
+    return out;
+  }
+
+  function buildFilter(root) {
+    // 横断トグル（.xc）は別ファイルの項目なので、このシステムの件数集計・絞り込みには含めない
+    var cards = Array.prototype.slice.call(root.querySelectorAll('.dec[data-rev]:not(.xc)'));
+    if (cards.length < 2) return;
+    var counts = {};
+    cards.forEach(function (c) {
+      var r = c.getAttribute('data-rev');
+      counts[r] = (counts[r] || 0) + 1;
+    });
+
+    var bar = el('div', 'filter');
+    bar.appendChild(el('span', 'flabel', '可逆性で絞る'));
+    var out = el('span', 'fcount', cards.length + '件を表示中');
+
+    function apply(rev) {
+      Array.prototype.forEach.call(bar.querySelectorAll('.chip'), function (c) {
+        c.setAttribute('aria-pressed', String(c.getAttribute('data-rev') === rev));
+      });
+      var n = 0;
+      cards.forEach(function (c) {
+        var show = rev === 'all' || c.getAttribute('data-rev') === rev;
+        c.hidden = !show;
+        if (show) n++;
+      });
+      out.textContent = rev === 'all'
+        ? n + '件を表示中'
+        : n + '件 / 全' + cards.length + '件（' + rev + '）';
+    }
+
+    Object.keys(REV).forEach(function (rev) {
+      var chip = el('button', 'chip', rev + ' ' + (counts[rev] || 0));
+      chip.type = 'button';
+      chip.setAttribute('data-rev', rev);
+      chip.setAttribute('aria-pressed', 'false');
+      chip.addEventListener('click', function () { apply(rev); });
+      bar.appendChild(chip);
+    });
+    var all = el('button', 'chip', 'すべて');
+    all.type = 'button';
+    all.setAttribute('data-rev', 'all');
+    all.setAttribute('aria-pressed', 'true');
+    all.addEventListener('click', function () { apply('all'); });
+    bar.appendChild(all);
+    bar.appendChild(out);
+
+    root.insertBefore(bar, cards[0]);
+  }
+
+  // ---------- render ----------
+  function render(filePath, text) {
+    currentPath = filePath;
+    currentRaw = text;
+    main.innerHTML = '';
+
+    var meta = el('div', 'doc-meta');
+    meta.appendChild(el('span', null, filePath));
+    meta.appendChild(el('span', null, text.split('\n').length + ' 行'));
+    main.appendChild(meta);
+
+    var tools = el('div', 'toolbar');
+    var collapse = el('button', 'btn', 'すべてたたむ');
+    collapse.type = 'button';
+    var expand = el('button', 'btn', 'すべて開く');
+    expand.type = 'button';
+    var rawBtn = el('button', 'btn', '元の .md');
+    rawBtn.type = 'button';
+    rawBtn.setAttribute('aria-pressed', String(showRaw));
+    tools.appendChild(collapse);
+    tools.appendChild(expand);
+    tools.appendChild(rawBtn);
+    main.appendChild(tools);
+
+    if (showRaw) {
+      main.appendChild(el('pre', 'raw', text));
+    } else {
+      var split = splitFrontmatter(text);
+      if (split.fm) {
+        var fm = el('div', 'fm');
+        split.fm.split('\n').forEach(function (line) {
+          var i = line.indexOf(':');
+          if (i === -1) return;
+          var row = el('span');
+          row.appendChild(el('b', null, line.slice(0, i).trim() + ' '));
+          row.appendChild(document.createTextNode(line.slice(i + 1).trim()));
+          fm.appendChild(row);
+        });
+        if (fm.childNodes.length) main.appendChild(fm);
+      }
+
+      var holder = el('div');
+      holder.innerHTML = window.marked.parse(split.body, { gfm: true, breaks: false });
+
+      var isLedger = !!holder.querySelector('h2') &&
+        Array.prototype.some.call(holder.querySelectorAll('h2'), function (h) {
+          return /^D-\d+\s/.test(h.textContent.trim());
+        });
+
+      var body = el('div');
+      body.appendChild(sectionize(holder, isLedger));
+      main.appendChild(body);
+
+      buildFilter(body);
+      wrapTables(body);
+      rewriteLinks(body, filePath);
+      enhanceMermaid(body);
+    }
+
+    collapse.addEventListener('click', function () {
+      Array.prototype.forEach.call(main.querySelectorAll('details'), function (d) { d.open = false; });
+    });
+    expand.addEventListener('click', function () {
+      Array.prototype.forEach.call(main.querySelectorAll('details'), function (d) { d.open = true; });
+    });
+    rawBtn.addEventListener('click', function () {
+      showRaw = !showRaw;
+      render(filePath, text);
+      window.scrollTo(0, 0);
+    });
+
+    markNav(filePath);
+    document.title = filePath.replace(/\.md$/i, '') + ' — Spec-Documents';
+  }
+
+  // ---------- nav ----------
+  function markNav(filePath) {
+    var active = null;
+    Array.prototype.forEach.call(fileListEl.querySelectorAll('a[data-path]'), function (a) {
+      var on = a.getAttribute('data-path') === filePath;
+      a.classList.toggle('on', on);
+      if (on) active = a;
+    });
+    // たたんだグループの中のページへリンクで飛んだときも見えるように、
+    // 祖先のグループを root まで順に開く（入れ子になったので1段では足りない）
+    if (!active || !active.closest) return;
+    // 子孫のグループを拾わないよう、直接の子だけを見る
+    function child(parent, match) {
+      for (var i = 0; i < parent.children.length; i++) {
+        if (match(parent.children[i])) return parent.children[i];
+      }
+      return null;
+    }
+    var byClass = function (cls) { return function (n) { return n.classList.contains(cls); }; };
+    var box = active.closest('.grp');
+    while (box) {
+      var head = child(box, byClass('grp-h'));
+      var toggle = head ? child(head, byClass('grp-toggle')) : null;
+      var ul = child(box, function (n) { return n.tagName === 'UL'; });
+      if (toggle && ul && toggle.getAttribute('aria-expanded') !== 'true') {
+        var group = box.getAttribute('data-group');
+        setCollapsed(group, false);
+        toggle.setAttribute('aria-expanded', 'true');
+        toggle.setAttribute('aria-label', group + ' を折りたたむ');
+        ul.hidden = false;
+      }
+      box = box.parentElement ? box.parentElement.closest('.grp') : null;
+    }
+  }
+
+  // 折りたたみ状態はこの閲覧者の都合なので localStorage に置く。
+  // 読めなくても（プライベートウィンドウ等）全部開いた状態で正しく動くようにする。
+  var COLLAPSE_KEY = 'spec-viewer:collapsed';
+  var collapsed = (function () {
+    try {
+      var raw = localStorage.getItem(COLLAPSE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) { return []; }
+  })();
+  function isCollapsed(group) { return collapsed.indexOf(group) !== -1; }
+  function setCollapsed(group, on) {
+    var i = collapsed.indexOf(group);
+    if (on && i === -1) collapsed.push(group);
+    if (!on && i !== -1) collapsed.splice(i, 1);
+    try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify(collapsed)); } catch (e) {}
+  }
+
+  function buildNav() {
+    fileListEl.innerHTML = '';
+    var boxes = {}; // group -> 作った箱。配下グループを親の中へ入れるために覚えておく
+    index.groups.forEach(function (g) {
+      var depth = g.depth || 0;
+      var box = el('div', 'grp' + (depth ? ' grp-sub' : ''));
+      box.setAttribute('data-group', g.group);
+
+      // 直下に README があり、他にもファイルがあるなら、見出し自体をその土台ページへのリンクにする。
+      // README しか無いグループは普通の1行として出したほうが分かりやすいので対象外。
+      var readme = g.files.filter(function (f) { return f.name === 'README'; })[0];
+
+      // ルート直下の README は「目次」1行として出す。見出し＋1行の入れ子にする意味がない
+      if (g.group === '' && readme && g.files.length === 1) {
+        var only = el('div', 'grp grp-flat');
+        var ul0 = el('ul');
+        var li0 = el('li');
+        var a0 = el('a');
+        a0.setAttribute('href', '#/' + readme.path);
+        a0.setAttribute('data-path', readme.path);
+        a0.appendChild(el('span', null, '目次'));
+        a0.appendChild(el('span', 'ln', readme.lines));
+        li0.appendChild(a0);
+        ul0.appendChild(li0);
+        only.appendChild(ul0);
+        fileListEl.appendChild(only);
+        return;
+      }
+
+      var headIsPage = !!readme && g.files.length > 1;
+      var listed = headIsPage
+        ? g.files.filter(function (f) { return f !== readme; })
+        : g.files;
+
+      var h = el('div', 'grp-h');
+
+      var toggle = el('button', 'grp-toggle');
+      toggle.type = 'button';
+      h.appendChild(toggle);
+
+      var title;
+      if (headIsPage) {
+        title = el('a', 'grp-title', g.label);
+        title.setAttribute('href', '#/' + readme.path);
+        title.setAttribute('data-path', readme.path);
+        title.setAttribute('title', readme.path);
+      } else {
+        title = el('span', 'grp-title', g.label);
+      }
+      h.appendChild(title);
+      h.appendChild(el('span', 'grp-n', String(headIsPage ? readme.lines : g.files.length)));
+      box.appendChild(h);
+
+      var ul = el('ul');
+      listed.forEach(function (f) {
+        var li = el('li');
+        var a = el('a');
+        a.setAttribute('href', '#/' + f.path);
+        a.setAttribute('data-path', f.path);
+        a.appendChild(el('span', null, f.name));
+        a.appendChild(el('span', 'ln', f.lines));
+        li.appendChild(a);
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+
+      function apply(open) {
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-label', g.label + (open ? ' を折りたたむ' : ' を展開する'));
+        ul.hidden = !open;
+      }
+      apply(!isCollapsed(g.group));
+
+      toggle.addEventListener('click', function () {
+        var open = toggle.getAttribute('aria-expanded') !== 'true';
+        setCollapsed(g.group, !open);
+        apply(open);
+      });
+      // 土台へ移動するときは、たたまれていても配下が見えるように開く
+      if (headIsPage) {
+        title.addEventListener('click', function () {
+          setCollapsed(g.group, false);
+          apply(true);
+        });
+      }
+
+      // 配下グループは「親の一覧の中の1項目」なので、DOM上も親の <ul> の中へ入れる。
+      // 兄弟として並べて余白で寄せるだけでは、親の中に入っているように見えない。
+      // 入れ子にしておけば、親をたたんだときに配下もまとめて隠れる。
+      var parentBox = g.parent != null ? boxes[g.parent] : null;
+      if (parentBox) {
+        var holder = el('li', 'grp-nest');
+        holder.appendChild(box);
+        parentBox.ul.appendChild(holder);
+      } else {
+        fileListEl.appendChild(box);
+      }
+      boxes[g.group] = { box: box, ul: ul, apply: apply };
+    });
+  }
+
+  function firstFile() {
+    for (var i = 0; i < index.groups.length; i++) {
+      if (index.groups[i].files.length) return index.groups[i].files[0].path;
+    }
+    return null;
+  }
+
+  function open(filePath) {
+    if (!filePath) {
+      main.innerHTML = '<p class="state">.md ファイルが見つかりません。<code>node server.js &lt;ドキュメントのルート&gt;</code> でパスを指定してください。</p>';
+      return;
+    }
+    fetch('/docs/' + filePath.split('/').map(encodeURIComponent).join('/'))
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
+        return r.text();
+      })
+      .then(function (text) { render(filePath, text); })
+      .catch(function (err) {
+        main.innerHTML = '';
+        main.appendChild(el('p', 'state', filePath + ' を読み込めませんでした: ' + err.message));
+      });
+  }
+
+  function fromHash() {
+    var h = location.hash;
+    return h.slice(0, 2) === '#/' ? decodePath(h.slice(2)) : null;
+  }
+
+  window.addEventListener('hashchange', function () {
+    var p = fromHash();
+    if (p) open(p);
+  });
+
+  document.getElementById('reload-btn').addEventListener('click', function () { boot(currentPath); });
+
+  function boot(keepPath) {
+    fetch('/api/index')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        index = data;
+        document.getElementById('root-path').textContent = data.root;
+        buildNav();
+        var target = keepPath || fromHash() || firstFile();
+        if (target && !location.hash) location.hash = '#/' + target;
+        open(target);
+      })
+      .catch(function (err) {
+        main.innerHTML = '';
+        main.appendChild(el('p', 'state', '/api/index を取得できませんでした: ' + err.message));
+      });
+  }
+
+  initMermaid();
+  boot(null);
+})();
+</script>
+</body>
+</html>
