@@ -16,6 +16,13 @@ jobs:
       # GITHUB_TOKENでは読めない。両方を読めるPATが登録されていれば参照し、無ければ差分とNotionだけでレビューする。
       CROSS_REPO_TOKEN: ${{ secrets.CROSS_REPO_TOKEN }}
     steps:
+      # @reviewを受け付けたことがPR上で分かるよう、トリガーコメントに👀を付ける
+      - name: Add eyes reaction to trigger comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions" -f content=eyes --silent
+
       - name: Resolve PR head branch
         id: pr
         env:
