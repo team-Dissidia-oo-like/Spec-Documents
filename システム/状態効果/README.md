@@ -84,8 +84,9 @@ sequenceDiagram
 - `ICharacterBuffState` の `HasBuff`・`CountBuffsByCategory` 等に**製品コードの呼び出し元が1つも無い**。`BuffCategory.Cover`・`DebuffCategory.Trap` も参照されていない。バフ状態を見るアビリティの実データがまだ無い。
 - `OnApplied`/`OnRemoved` に渡る対象は null になりうる（→ [D-107](../../設計判断/状態効果/README.md)）。
 - **`EffectsChanged` は1回の操作で複数回流れることがある。** 奪取・移動は奪われた側と奪った側の両方、`OnApplied` の中で相互排他の解除が走れば付与と解除のそれぞれで流れる。購読側は「流れてきたキャラIDの今の一覧を読み直す」作りにし、回数や差分に意味を持たせない（→ D-131）。
-- 持続ターンの消化では、解除が起きなくても残ターンが減ったので `EffectsChanged` が流れる。
-- 付与に失敗した `TryApply` では流れない（一覧が変わっていないため）。
+- 持続ターンの消化では、解除が起きなくても残ターンが減ったので `EffectsChanged` が流れる。ただし手番を終えたキャラが効果を1つも持っていなければ流れない。
+- **一覧が実際に変わらなかった操作では流れない。** 付与に失敗した `TryApply`、取り除く対象が無かった `Remove`・`TryRemoveEffect`・`TryRemoveOneBuff`、奪うバフが無かった `TryTransferOneBuff`、移すものが0件だった `TransferAllBuffs`・`TransferAllDebuffs` が該当する。
+- **奪ったバフが受け手の枠に入らなかったとき、奪われた側のIDだけが流れ、受け手のIDは流れない。** 受け手の一覧は変わっていないため。受け手への付与は `TryApply` を通るので、付与失敗で流れないルールがそのまま効く。
 - 未知のキャラIDを渡しても例外にならず、空のリストが作られて返る。IDの取り違えは「効果が付いたまま誰からも見えない」形でしか現れない。
 
 ## やらないこと
