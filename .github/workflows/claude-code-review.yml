@@ -1,0 +1,123 @@
+name: Claude Auto Review
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  review:
+    if: ${{ github.event.issue.pull_request != null && contains(github.event.comment.body, '@review') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    env:
+      # Dissidia-oo-like(コード)とclaude-skills(spec-documents-designスキル)はどちらもprivateで、
+      # GITHUB_TOKENでは読めない。両方を読めるPATが登録されていれば参照し、無ければ差分とNotionだけでレビューする。
+      CROSS_REPO_TOKEN: ${{ secrets.CROSS_REPO_TOKEN }}
+    steps:
+      # @reviewを受け付けたことがPR上で分かるよう、トリガーコメントに👀を付ける
+      - name: Add eyes reaction to trigger comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions" -f content=eyes --silent
+
+      - name: Resolve PR head branch
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH=$(gh pr view "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --json headRefName -q .headRefName)
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
+          fetch-depth: 1
+
+      - name: Checkout Dissidia-oo-like (code)
+        if: ${{ env.CROSS_REPO_TOKEN != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: team-Dissidia-oo-like/Dissidia-oo-like
+          ref: develop
+          token: ${{ env.CROSS_REPO_TOKEN }}
+          path: .review-context/Dissidia-oo-like
+          fetch-depth: 1
+
+      - name: Checkout claude-skills (writing rules)
+        if: ${{ env.CROSS_REPO_TOKEN != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: OzuAkira/claude-skills
+          token: ${{ env.CROSS_REPO_TOKEN }}
+          path: .review-context/claude-skills
+          fetch-depth: 1
+
+      - name: Extract Notion ticket ID from branch name
+        id: ticket
+        run: |
+          BRANCH="${{ steps.pr.outputs.branch }}"
+          if [[ "$BRANCH" =~ ^ticket/([0-9]+) ]]; then
+            echo "id=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "id=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.issue.number }}
+            NOTION TICKET ID: ${{ steps.ticket.outputs.id }}
+
+            このPull Requestの設計ドキュメントの変更をレビューしてください。
+            このリポジトリはUnity(C#)ゲーム「Dissidia-oo-like」の設計書(Markdown)です。読者は開発者本人(人間)のみで、
+            「ゲームとしてどう振る舞うはずだったか」「ここを変えていいのか」に答えるための情報だけを置く方針です。
+
+            ## 書き方ルールの参照先
+
+            以下が存在すれば必ず読み、ルールの正として扱ってください(存在しない場合はリポジトリ内のREADMEだけで判断する)。
+            - `.review-context/claude-skills/spec-documents-design/SKILL.md` と同ディレクトリの `references/templates.md`
+            - リポジトリ直下の `README.md`、`設計判断/README.md`
+            `.review-context/` 配下はレビュー用の参照資料であり、レビュー対象ではありません。
+
+            ## 重視する観点
+
+            - **実装との整合**: `.review-context/Dissidia-oo-like/` が存在する場合、設計書に書かれたクラス名・流れ・仕様が実際のコード(developブランチ)と食い違っていないか確認する。
+              実装前の設計(Aフロー)ではまだコードが無いのが正常なので、その場合は「この設計で破綻しないか」を見る。
+            - **構成**: 各ファイルが `# 見出し` の直後に `## 関連ページ` から始まっているか。テンプレートの見出し構成に沿っているか。
+            - **書かないもの**: クラスの全メソッド解説・アルゴリズムの散文解説・コードスニペット・変更履歴・進捗/未実装リストが混入していないか。
+            - **設計判断のゲート**: 新規の `D-0XX` が「代替案が実在した」「選ばなかった理由がコードから読めない」の2問を満たすか(出自が`実機`/`レビュー`/`実装`、または一度実装して取り消したものは例外的に通す)。
+              落とした候補が `## ゲートで落とした候補` に理由つきで残っているか。可逆性・出自の値が妥当か(`設計`ばかりになっていないか)。
+            - **追記専用**: 既存の設計判断の本文が書き換え・削除されていないか(覆す場合は新項目を足し、旧項目には「→ D-0XXで覆した」の1行だけを追記する)。IDの重複や採番ミスが無いか。
+            - **索引の更新漏れ**: `設計判断/README.md` の件数表、`設計判断/横断.md` の「使っている箇所」、他ファイルに残った `（未着手）` 表記、関連ページの件数表記が今回の変更に追従しているか。
+            - **Mermaid**: participantの別名に予約語(`Loop` `alt` `end` `note` など)を使っていないか、メッセージ中に `#` が無いか、participantが多すぎないか、チケットの担当範囲を `Note` で示していないか。
+            - **Notionチケットへの言及**: 本文中のチケット番号がMarkdownリンクになっているか(`#90` のような素の番号はGitHubの自動リンクに化ける)。
+            - 日本語として読みづらい箇所・用語の揺れ・他ファイルとの記述の矛盾。
+
+            ## リンク検証
+
+            `node tools/viewer/check-links.js` を実行し、リンク切れ・関連ページ章の欠落・孤立ファイルが報告されたら、それも指摘に含めてください。
+
+            ## Notionチケットの参照
+
+            NOTION TICKET IDが空でない場合、以下の手順でNotionの「チケット管理」DBから対応するチケット(設計チケット)を参照し、
+            チケットに書かれた背景・スコープとPRの差分に乖離がないか確認してください。
+            - チケット管理DBのID: `1315414bc8b783c2a84c81954ebdf1e0`
+            - まずデータベースのプロパティ定義を取得し、NOTION TICKET IDに対応するunique_id型プロパティ(表示名「ID」)を確認する
+            - そのプロパティで database query を行い、該当ページを特定する
+            - 該当ページ本文(ブロック)を取得して読む。必要なら「親チケット」(PBI)とその子の実装チケットも読んでよい。ただし子ページ「AIとの対話議事録」は開かない(作業セッションの生の思考過程であり、レビューの参考にすべきでないため)
+            - Notionから取得した情報が乏しい、またはNOTION TICKET IDが空の場合は差分のみでレビューして構わない
+
+            ## コメントの投稿方法
+
+            Note: The PR branch is already checked out in the current working directory.
+            指摘事項は1件ずつ`mcp__github_inline_comment__create_inline_comment`(`confirmed: true`)で該当行にインラインコメントとして個別に投稿すること。複数の指摘を1つのコメントに箇条書きでまとめて投稿しないこと。
+            `gh pr comment`は、全体の総評(挨拶・要約程度。参照できた資料=コード/スキル/Notionの有無も1行添える)を1件投稿する場合のみ使い、個別の指摘事項をここに書かないこと。
+            Only post GitHub comments - don't submit review text as messages.
+          claude_args: |
+            --mcp-config '{"mcpServers":{"notion":{"command":"npx","args":["-y","@notionhq/notion-mcp-server"],"env":{"NOTION_TOKEN":"${{ secrets.NOTION_TOKEN }}"}}}}'
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,mcp__notion__*,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(node tools/viewer/check-links.js)"
