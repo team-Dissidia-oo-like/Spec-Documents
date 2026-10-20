@@ -8,6 +8,7 @@
 - [システム: アビリティ実行](../アビリティ実行.md) — 付与・奪取・移動を駆動する唯一の側
 - [システム: ターン進行](../ターン進行.md) — `TurnEnded` を発火する側。持続ターンの減算契機
 - [システム: キャラクター状態表示](../キャラクター状態表示.md) — `EffectsChanged` を購読してバフ・デバフのアイコン列を描く側
+- [システム: バフ・デバフ確認](../バフ・デバフ確認.md) — 付いている効果と説明文（`Description`）を、Dキーを押している間に一覧で読ませる側
 - [システム: 特殊パラメータ](../特殊パラメータ.md) — 10枠を共有しない永続カウンタ。同じチケットで作られた隣のシステム
 - [目次](../../README.md) — ドキュメント全体の目次
 - コード: `Battle/Models/System/StatusEffect/`, `MasterSO/StatusEffect/`
@@ -73,7 +74,7 @@ sequenceDiagram
 ## 登場クラス
 | クラス | 層 | 何をするか |
 |---|---|---|
-| `StatusEffectDataAsset` | MasterSO（抽象） | 効果の定義。名前・アイコン画像・持続ターン・格と、`OnApplied`/`OnRemoved` フック |
+| `StatusEffectDataAsset` | MasterSO（抽象） | 効果の定義。名前・アイコン画像・手書きの説明文（`Description`。[バフ・デバフ確認](../バフ・デバフ確認.md)で出す）・持続ターン・格と、`OnApplied`/`OnRemoved` フック |
 | `BuffDataAsset` / `DebuffDataAsset` | MasterSO | バフ／デバフの区別を型で表す中間クラス。`Category` を1つ足すだけ |
 | `EffectFrame` | MasterSO | 格（`None`/`Silver`/`Gold`）。押し出し先の判定に使う。`BuffCategory`・`DebuffCategory` は参照元がまだ無い |
 | `ActiveStatusEffect` | Model | 付与されている効果1件。残ターンと付与順の通し番号、付与したキャラ（`Source`。付与元を渡さない経路では null）を持つ |
