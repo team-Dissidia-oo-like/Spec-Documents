@@ -122,7 +122,7 @@ sequenceDiagram
 
 `StatusEffectManager_ExchangeTeamEffects_Test.cs`・`StatusEffectManager_TransferRemainingTurns_Test.cs`（チーム間の入れ替えと残りターンの引き継ぎ）— 敵全体のバフが味方全体へ・味方全体のデバフが敵全体へ移ること、効果の少ない相手から配ること、同数なら並び順が先の相手、1つ移すごとに数え直すこと、同名は満杯でも上書きして移ってきた側の残りターンになること、同名が無く満杯なら押し出さず次の相手へ回ること、どちらかの側に生きているキャラがいなければ何も移さないこと、誰にも入らなければ消えること、戦闘不能のキャラを含めないこと、奪取・入れ替えで残りターンと付けたキャラが引き継がれること、`EffectsChanged` が取り除かれた側と受け取った側の両方で流れること。
 
-`StatusEffectManager_FindCoverer_Test.cs`（[ticket-279](https://app.notion.com/p/3ff5414bc8b7817387ddc92c27a41896)。11件。設計書だけを根拠に実装より先に書いた）— かばうが付いていれば付けたキャラを返すこと。付けたキャラが戦闘不能・付いているキャラ自身・別のチームのとき、付けたキャラが無い（null）とき、`Category` が `Cover` でないバフしか無いときは null。複数付いていれば付与順が一番新しいものの付けたキャラ。
+`StatusEffectManager_FindCoverer_Test.cs`（[ticket-279](https://app.notion.com/p/3ff5414bc8b7817387ddc92c27a41896)）— かばうが付いていれば付けたキャラを返すこと。付けたキャラが戦闘不能・付いているキャラ自身・別のチームのとき、付けたキャラが無い（null）とき、`Category` が `Cover` でないバフしか無いときは null。複数付いていれば付与順が一番新しいものの付けたキャラ。
 
 `AbilityContext_Test.cs` — 自分／味方／敵への仕分け。
 
