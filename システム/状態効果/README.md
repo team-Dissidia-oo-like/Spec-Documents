@@ -83,11 +83,11 @@ sequenceDiagram
 ## 登場クラス
 | クラス | 層 | 何をするか |
 |---|---|---|
-| `StatusEffectDataAsset` | MasterSO（抽象） | 効果の定義。名前・アイコン画像・手書きの説明文（`Description`。[バフ・デバフ確認](../バフ・デバフ確認.md)で出す）・持続ターン・格と、`OnApplied`/`OnRemoved` フック |
+| `StatusEffectDataAsset` | MasterSO（抽象） | 効果の定義。名前・アイコン画像・手書きの説明文（`Description`。[バフ・デバフ確認](../バフ・デバフ確認.md)で出す）・持続ターン・格と、`OnApplied`/`OnRemoved` フック。ほかに被ダメージ軽減の倍率・デバフの付与を断るか・反撃のアビリティ（既定は反撃しない。→ [個別効果 D-233](../../設計判断/状態効果/個別効果.md)）のフックを既定つきで持つ |
 | `BuffDataAsset` / `DebuffDataAsset` | MasterSO | バフ／デバフの区別を型で表す中間クラス。`Category` を1つ足すだけ |
 | `EffectFrame` | MasterSO | 格（`None`/`Silver`/`Gold`）。押し出し先の判定に使う。`BuffCategory` の `Cover` はアイコンの絵柄（[キャラクター状態表示](../キャラクター状態表示.md)）と、かばうキャラの判定（`FindCoverer`）が見る |
 | `ActiveStatusEffect` | Model | 付与されている効果1件。残ターンと付与順の通し番号、付与したキャラ（`Source`。付与元を渡さない経路では null）を持つ |
-| `StatusEffectManager` | Model | キャラID→効果リストで保持。付与・解除・奪取・チーム間の入れ替え（`ExchangeTeamEffects`）・持続ターンの消化と、一覧が変わったことの通知（`EffectsChanged`）。付与の入口（`TryApply`・入れ替えの受け取り）で、持ち主の効果にデバフを断る効果があれば付けない（→ D-199）。持ち主の効果から被ダメージ軽減の倍率を集めて返し、一回きりの軽減を外す（→ [アビリティ実行 D-196](../../設計判断/アビリティ実行.md)）。キャラIDから、そのキャラをかばうキャラを引く（`FindCoverer`。いなければ null。→ D-186）。奪取・入れ替えでは残りターンを引き継ぐ（→ D-171）。`TryApply` で付与したキャラを受け取り、奪取・移動でも引き継ぐ（→ [トラップ D-160](../../設計判断/状態効果/トラップ.md)） |
+| `StatusEffectManager` | Model | キャラID→効果リストで保持。付与・解除・奪取・チーム間の入れ替え（`ExchangeTeamEffects`）・持続ターンの消化と、一覧が変わったことの通知（`EffectsChanged`）。付与の入口（`TryApply`・入れ替えの受け取り）で、持ち主の効果にデバフを断る効果があれば付けない（→ D-199）。持ち主の効果から被ダメージ軽減の倍率を集めて返し、一回きりの軽減を外す（→ [アビリティ実行 D-196](../../設計判断/アビリティ実行.md)）。キャラIDから、そのキャラをかばうキャラを引く（`FindCoverer`。いなければ null。→ D-186）。キャラIDから、そのキャラが攻撃を受けたときに撃つ反撃のアビリティを引く（`FindCounterAbility`。無ければ null。→ [個別効果 D-233](../../設計判断/状態効果/個別効果.md)）。奪取・入れ替えでは残りターンを引き継ぐ（→ D-171）。`TryApply` で付与したキャラを受け取り、奪取・移動でも引き継ぐ（→ [トラップ D-160](../../設計判断/状態効果/トラップ.md)） |
 | `CharacterBuffState` | Model | `ICharacterBuffState` 実装。効果リストを読み取り専用で集計する |
 | `AbilityContext` | Model | 使用者・味方・敵ぶんの `ICharacterBuffState` を組み立ててアビリティへ渡す |
 | `AbilityExecutor` | Model | 付与・操作の唯一の呼び出し元。奪取・入れ替えなどの追加効果は、モーションの決まった瞬間まで遅らせて呼ぶ（→ [アビリティ実行 D-168](../../設計判断/アビリティ実行.md)） |
