@@ -92,4 +92,4 @@ sequenceDiagram
 - `Tests/Battle/Models/System/Contracts/AbilityContext_ExCharge_Test.cs` — 使用者の残量を渡す窓口
 - `Tests/Battle/Models/System/Menu/BattleMenuManager_ExCharge_Test.cs` — 一覧の要素のチャージの割合と、溜まっていないEXを確定できないこと
 - `Tests/Battle/Models/System/Rules/BattleLoop_ExCharge_Test.cs` — 手番で技を使った直後の増減（味方・敵）
-- 表示（円形ゲージ）はView層のためテストが無い。実機で確認した
+- 表示（円形ゲージ）はView層のためテストが無い
