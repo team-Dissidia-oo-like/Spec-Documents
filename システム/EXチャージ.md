@@ -63,12 +63,12 @@ sequenceDiagram
 | クラス | 層 | 何をするか |
 |---|---|---|
 | `ExChargeManager` | Model | 戦闘ごとのチャージ残量を（キャラID, アビリティ）の組で持ち、行動・被ダメージで増やし、EX使用で0に戻す。被ダメージは `AbilityMotionState.OnMotionFinished` を購読して足す（→ D-259・D-261） |
-| `ExChargeSettingsDataAsset` | MasterSO | 行動の量・被ダメージの係数・上限・下限・開始時の割合。全キャラ共通の1つのアセットを `BattleLifetimeScope` から渡す |
+| `ExChargeSettingsDataAsset` | MasterSO | 行動の量・被ダメージの係数・上限・下限（最大HPに対する%）・開始時の割合。全キャラ共通の1つのアセット（`BattleData/ExChargeSettings.asset`）を `BattleLifetimeScope` から渡す。未設定なら既定値で動く |
 | `AbilityDataAsset` | MasterSO | 必要量（`ChargeRequired`。0=チャージ無し）を持つ。`IsUsable` は溜まっていなければ使えないとする（→ D-260） |
 | `IAbilityContext`／`AbilityContext` | Model | 使用者のチャージ残量を `IsUsable`・メニューへ渡す窓口 |
 | `BattleLoop` | Model | 手番の技を実行した直後に `NotifyAbilityUsed` を呼ぶ（→ D-262） |
 | `BattleMenuManager`／`AbilitySelectElement` | Model | 一覧を作るときにチャージの割合（`ChargeRatio`。チャージ無しならnull）を要素に入れる |
-| `AbilitySelect_ChildView` | View | 円形ゲージ（Filled・Radial360の `Image`）の塗りと、満タン時の光、使えないときのグレーを出す |
+| `AbilitySelect_ChildView` | View | 円形ゲージ（Filled・Radial360の `Image`）の塗りと、満タン時の光を出す。使えないときは、ゲージの子の `Graphic`（光以外）をまとめてグレーにする |
 
 ## 気をつける点
 - **すり替わり先（憑依斬（青龍）・（濡鳥））の `ChargeRequired` は0のままにする。** チャージを持つのは一覧に並ぶ元のアビリティだけ（→ D-263）。
