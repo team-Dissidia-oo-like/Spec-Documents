@@ -16,8 +16,8 @@ EXアビリティを「溜まるまで使えない」ようにする仕組み。
 
 ## ゲームとしての仕様
 - **EXアビリティはチャージが溜まるまで使えない。** 溜まっていなければ一覧でグレーになり、確定できない（使用条件を満たさないときと同じ。→ [D-146](../設計判断/アビリティ実行.md)）。
-- 必要量はEXアビリティごとに決める。今はどのEXも100。
-- **戦闘開始時は必要量の半分（50%）から始まる。** 戦闘をまたいで持ち越さない。
+- 必要量はEXアビリティごとに決める。今はどのEXも200。
+- **戦闘開始時は必要量の半分（50%）から始まる。** 戦闘をまたいで持ち越さない。今の数値では、自分の行動5回で使えるようになる。
 - **EXを使うと0に戻る。** 必要量を超えて溜まった分は捨てる（満タンで止まる）。
 
 ### 溜まり方
@@ -25,7 +25,7 @@ EXアビリティを「溜まるまで使えない」ようにする仕組み。
   - **EXを使った手番・反撃・トラップ・風の恵みの回復では溜まらない。**
 - **被ダメージ**: 1つの技で受けたダメージの合計で1回だけ計算する（多段攻撃でもヒットごとには足さない）。
   - 最大HPの1%につき +1（最大HPの10%なら +10）。端数は切り捨て。
-  - **1回で増えるのは +30 まで。**
+  - **1回で増えるのは +10 まで**（行動1回の半分）。最大HPの10%以上のダメージはすべて +10。**基本は自分の行動で溜め、被ダメージは補助。**
   - **合計ダメージが最大HPの5%に満たなければ溜まらない。** ダメージ0のときも溜まらない。
   - 敵の技・反撃・トラップなど、受けたダメージの出どころは問わない。回復では溜まらない。
 - 行動の量・被ダメージの係数・上限・下限・開始時の割合は全キャラ共通。キャラごとには変えない。
@@ -63,12 +63,12 @@ sequenceDiagram
 | クラス | 層 | 何をするか |
 |---|---|---|
 | `ExChargeManager` | Model | 戦闘ごとのチャージ残量を（キャラID, アビリティ）の組で持ち、行動・被ダメージで増やし、EX使用で0に戻す。被ダメージは `AbilityMotionState.OnMotionFinished` を購読して足す（→ D-259・D-261） |
-| `ExChargeSettingsDataAsset` | MasterSO | 行動の量・被ダメージの係数・上限・下限・開始時の割合。全キャラ共通の1つのアセットを `BattleLifetimeScope` から渡す |
+| `ExChargeSettingsDataAsset` | MasterSO | 行動の量・被ダメージの係数・上限・下限（最大HPに対する%）・開始時の割合。全キャラ共通の1つのアセット（`BattleData/ExChargeSettings.asset`）を `BattleLifetimeScope` から渡す。未設定なら既定値で動く |
 | `AbilityDataAsset` | MasterSO | 必要量（`ChargeRequired`。0=チャージ無し）を持つ。`IsUsable` は溜まっていなければ使えないとする（→ D-260） |
 | `IAbilityContext`／`AbilityContext` | Model | 使用者のチャージ残量を `IsUsable`・メニューへ渡す窓口 |
 | `BattleLoop` | Model | 手番の技を実行した直後に `NotifyAbilityUsed` を呼ぶ（→ D-262） |
 | `BattleMenuManager`／`AbilitySelectElement` | Model | 一覧を作るときにチャージの割合（`ChargeRatio`。チャージ無しならnull）を要素に入れる |
-| `AbilitySelect_ChildView` | View | 円形ゲージ（Filled・Radial360の `Image`）の塗りと、満タン時の光、使えないときのグレーを出す |
+| `AbilitySelect_ChildView` | View | 円形ゲージ（Filled・Radial360の `Image`）の塗りと、満タン時の光を出す。使えないときは、ゲージの子の `Graphic`（光以外）をまとめてグレーにする |
 
 ## 気をつける点
 - **すり替わり先（憑依斬（青龍）・（濡鳥））の `ChargeRequired` は0のままにする。** チャージを持つのは一覧に並ぶ元のアビリティだけ（→ D-263）。
@@ -83,3 +83,13 @@ sequenceDiagram
 - キャラごとに違う溜まり方（今は共通の設定1つ。分けるなら設定をキャラのアセットへ移す）
 - 敵のEX（仕組みは敵にも効くが、敵のアセットは `ChargeRequired` が0のまま）
 - 戦闘をまたいだ持ち越し
+
+## テストで保証されている挙動
+- `Tests/Battle/Models/System/ExCharge/ExChargeManager_Test.cs` — 開始時の残量・行動での加算・EX使用での0リセット・満タンで止まる・すり替わるEXは元のアビリティで数える
+- `Tests/Battle/Models/System/ExCharge/ExChargeManager_DamageCharge_Test.cs` — 被ダメージの量（技ごとの合計・下限・上限・切り捨て）、対象ごとの計算、回復では溜まらない、トラップでも溜まる
+- `Tests/Battle/Models/System/ExCharge/ExChargeManager_Settings_Test.cs` — 数値を設定アセットから読む
+- `Tests/MasterSO/Ability/AbilityDataAsset_ExCharge_Test.cs` — 溜まるまで使えない（使用条件のバフ・派生・憑依斬との組み合わせを含む）
+- `Tests/Battle/Models/System/Contracts/AbilityContext_ExCharge_Test.cs` — 使用者の残量を渡す窓口
+- `Tests/Battle/Models/System/Menu/BattleMenuManager_ExCharge_Test.cs` — 一覧の要素のチャージの割合と、溜まっていないEXを確定できないこと
+- `Tests/Battle/Models/System/Rules/BattleLoop_ExCharge_Test.cs` — 手番で技を使った直後の増減（味方・敵）
+- 表示（円形ゲージ）はView層のためテストが無い
