@@ -2,7 +2,7 @@
 
 ## 関連ページ
 - [システム: シーン遷移・DI](../システム/シーン遷移・DI.md) — 仕様・全体の流れ・登場クラス
-- [設計判断の尺度](README.md) — ゲート・可逆性・出自の定義
+- [設計判断の尺度](README.md) — ゲート・出自の定義
 - [設計判断: 横断](横断.md) — 共通処理になっていないのに同じことを繰り返している判断
 - [設計判断: 編成・ミッション選択](編成・ミッション選択.md) — Edit画面側の判断はこちら
 
@@ -13,31 +13,31 @@
 - [D-012](横断.md) — 個別ロジックは抽象ScriptableObject + 派生クラスで表現する（このシステム自身は使っていないが、**派生アセットを `[CreateAssetMenu]` でアセット化する前提がDI登録の形を決めている**。マスターデータはコンテナに登録せず `MissionDataAsset` 等の参照として持ち回る）
 
 ## D-080 シーンを越える状態はBattleSetupData 1つに限り、DIコンテナ経由で渡す
-`不可逆` / `設計`
+`設計`
 - **決定**: `RootLifeTimeScope` を `DontDestroyOnLoad` で永続化し、そこに `BattleSetupData` を `Lifetime.Singleton` で登録する。Edit側とBattle側は同じインスタンスを注入される。
 - **理由**: `static` と `FindObjectOfType` はどちらもテストで差し替えができず、どこからでも書けるので書き換え元が追えない。`PlayerPrefs` は毎回のシリアライズが要らない（アプリを閉じたら消えてよい）データに対して重い。DI経由ならコンストラクタ引数に現れるので、誰がこの状態を読んでいるかがコンパイル時に分かる。
 - **補足**: [ticket-78](https://app.notion.com/p/3bc5414bc8b7803692b0d6b615c7add5)。
 
 ## D-081 BattleSetupDataは使用後にクリアせず、空かどうかをデバッグ投入の判定に使う
-`局所的` / `設計`
+`設計`
 - **決定**: `BattleSetupData` は `Set()` で上書きするだけの可変コンテナにし、Battle側が読んだあともクリアしない。`BattleLifetimeScope` は「`Players` も `Enemies` も空なら、Inspectorの仮データで埋める」という条件でデバッグ用の投入を行う。
 - **理由**: クリアすると「Edit画面を経由していない＝単体Play」と「Edit画面を経由したが読み終わった」が区別できなくなり、仮データ投入の判定に別のフラグが必要になる。クリアしないことで**判定が「空かどうか」だけで済む**。
 - **補足**: 副作用として、Editへ戻ったあともEdit側が上書きするまで前回の編成が残る。実害は出ていないが、[システム側の「気をつける点」](../システム/シーン遷移・DI.md)に明記してある。
 
 ## D-082 子スコープの親解決をFindParent()でstatic Instanceを直接返す形にする
-`局所的` / `実機`
+`実機`
 - **決定**: `BattleLifetimeScope`／`EditLifetimeScope` が `FindParent()` をオーバーライドし、`RootLifeTimeScope.Instance` をそのまま返す。`Instance` がまだ無い場合は `null` を返して従来の `parentReference` による型検索にフォールバックさせる。
 - **理由**: 従来の型検索は内部で `FindAnyObjectByType` を使うため、**シーン読込み直後の1フレームだけ永続化された本体とシーン側に置かれた予備が共存する間、どちらが返るかが不定だった。** 予備側（直後に自壊する方）が親として掴まれると、子スコープのコンテナが破棄済みの親を参照して以降の解決が全滅する。`static` 参照なら重複ガードを通った本体だけが入っているので一意に決まる。
 - **補足**: [ticket-171](https://app.notion.com/p/3d65414bc8b78102beacf783cd0fb059)。「Battle→Edit遷移（リタイア）後にEdit画面が何も描画されなくなる」という形で現れた。再現が1フレームの競合だったため、**動かして初めて分かった類の判断**。
 
 ## D-083 Edit→Battleの遷移発火はEditMenuManagerに置く
-`局所的` / `レビュー`
+`レビュー`
 - **決定**: Submit要素の確定を処理する `EditMenuManager.OnHomeConfirmed` の中で、`BattleSetupData.Set()` と `SceneManager.LoadSceneAsync()` を続けて呼ぶ。
 - **理由**: 確定時の判断（味方0人なら何もしない／どのミッションのシーンへ行くか）はすでに `EditMenuManager` が持っている情報なので、遷移だけを別クラスへ分けると**同じ情報を2箇所から読むことになる。** PRレビューでの指摘を受けて移設した。
 - **補足**: 移設後の `EditInitializer` は空実装になり、[ticket-152](https://app.notion.com/p/3d45414bc8b78155ba68fcb44f5fac85)で削除された（→ D-084）。
 
 ## D-084 Editシーンには初期化エントリポイントを置かない
-`局所的` / `実機`
+`実機`
 - **決定**: `EditLifetimeScope` は `RegisterEntryPoint` を使わない。各Managerの構築は `RegisterComponentInHierarchy<EditMenu_ParentView>()` のDI解決チェーン（ParentView → ViewModel → EditMenuManager → EditMemberManager）が兼ね、初期化のトリガーは各Managerのコンストラクタが購読するDatabaseのロード完了通知に任せる。
 - **理由**: `EditInitializer.StartAsync` が空実装のまま何もしていないことが判明し、**それでもEdit画面が動いていた**＝解決チェーンが構築を強制していたことが分かったため。Battle側と違ってEditには「起動したら走り出す非同期ループ」が無く、入力待ちだけなのでエントリポイントが要らない。
 - **補足**: 発端は[ticket-69](https://app.notion.com/p/3b65414bc8b78141a500fa2d415400f7)（`EditInitializer.Initialize()` がVContainerから呼ばれない）で、[ticket-73](https://app.notion.com/p/3b85414bc8b78165bf6eca4e0ecf2327)のDI周り修正を経て[ticket-152](https://app.notion.com/p/3d45414bc8b78155ba68fcb44f5fac85)で削除した。**「呼ばれないまま動いていた」ことに気づいたのは動かして確認した結果**なので出自は `実機`。[横断 D-013](横断.md)（誰にも注入されないクラスは構築されない）の裏返しにあたる。
