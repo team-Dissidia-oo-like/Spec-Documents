@@ -3,7 +3,7 @@
 ## 関連ページ
 - [設計判断: シーン遷移・DI](../設計判断/シーン遷移・DI.md) — このシステムで何をなぜ決めたか（5件）
 - [設計判断: 横断](../設計判断/横断.md) — VContainerで誰にも注入されないクラスを構築させる方法（D-013）の出どころ
-- [システム: 編成・ミッション選択](Edit/編成・ミッション選択.md) — Edit→Battleの発火点。`BattleSetupData` へ書き込む側
+- [システム: 編成](Edit/編成.md) — Edit→Battleの発火点。`BattleSetupData` へ書き込む側
 - [システム: 戦闘終了・結果](Battle/戦闘終了・結果.md) — Battle→Editの発火点
 - [システム: マスターデータ](マスターデータ.md) — `RootLifeTimeScope` に登録されている3つのDatabase
 - コード: `RootLifeTimeScope.cs`, `Battle/BattleSetupData.cs`, `Battle/BattleLifetimeScope.cs`, `Edit/EditLifetimeScope.cs`
