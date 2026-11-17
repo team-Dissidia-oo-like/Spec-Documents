@@ -3,8 +3,8 @@
 ## 関連ページ
 - [設計判断: シーン遷移・DI](../設計判断/シーン遷移・DI.md) — このシステムで何をなぜ決めたか（5件）
 - [設計判断: 横断](../設計判断/横断.md) — VContainerで誰にも注入されないクラスを構築させる方法（D-013）の出どころ
-- [システム: 編成・ミッション選択](編成・ミッション選択.md) — Edit→Battleの発火点。`BattleSetupData` へ書き込む側
-- [システム: 戦闘終了・結果](戦闘終了・結果.md) — Battle→Editの発火点
+- [システム: 編成・ミッション選択](Edit/編成・ミッション選択.md) — Edit→Battleの発火点。`BattleSetupData` へ書き込む側
+- [システム: 戦闘終了・結果](Battle/戦闘終了・結果.md) — Battle→Editの発火点
 - [システム: マスターデータ](マスターデータ.md) — `RootLifeTimeScope` に登録されている3つのDatabase
 - コード: `RootLifeTimeScope.cs`, `Battle/BattleSetupData.cs`, `Battle/BattleLifetimeScope.cs`, `Edit/EditLifetimeScope.cs`
 
@@ -72,5 +72,5 @@ sequenceDiagram
 - セーブデータ・永続化（`BattleSetupData` はメモリ上のみ。アプリを閉じると消える）
 - ロード画面・遷移演出（`LoadSceneAsync` の完了を待たずに投げているだけ）
 - Additiveなシーン読み込み（常に `LoadSceneMode.Single`）
-- Battle→Editへ戦闘結果を持ち帰る経路（報酬・周回結果のシステム自体が無い。[戦闘終了・結果](戦闘終了・結果.md)参照）
+- Battle→Editへ戦闘結果を持ち帰る経路（報酬・周回結果のシステム自体が無い。[戦闘終了・結果](Battle/戦闘終了・結果.md)参照）
 - シーンをまたぐ状態を2つ目にする（増えたら `BattleSetupData` と同じ形で登録すればよいが、現時点では1つだけ）
