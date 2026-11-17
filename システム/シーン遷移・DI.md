@@ -75,8 +75,3 @@ sequenceDiagram
 - Additiveなシーン読み込み（常に `LoadSceneMode.Single`）
 - Battle→Editへ戦闘結果を持ち帰る経路（報酬・周回結果のシステム自体が無い。[戦闘終了・結果](戦闘終了・結果.md)参照）
 - シーンをまたぐ状態を2つ目にする（増えたら `BattleSetupData` と同じ形で登録すればよいが、現時点では1つだけ）
-
-## テストで保証されている挙動
-- `RootLifeTimeScope_Test.cs` — 唯一のインスタンスがAwakeすると `static Instance` に自身が入ること、2つ目がAwakeすると自分のGameObjectを破棄すること、そのとき既存の `Instance` が上書きされないこと。`DontDestroyOnLoad` 自体はPlay Mode専用の機構なのでEditModeテストの対象外。
-- `BattleLifetimeScope_Test.cs` / `EditLifetimeScope_Test.cs` — `FindParent()` が `Instance` 未設定なら `null`（型検索へフォールバック）、設定済みならその参照をそのまま返すこと。`Configure` を発火させないよう、GameObjectを非アクティブのまま `FindParent()` だけをリフレクションで呼んでいる。
-- `BattleSetupData` と `Configure` の中身（登録漏れ）にはテストが無い。前者はプロパティとセッターだけ、後者はコンテナ構築がシーン上のコンポーネント検索を伴うため。

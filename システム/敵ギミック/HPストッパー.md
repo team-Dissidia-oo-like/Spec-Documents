@@ -84,7 +84,3 @@ sequenceDiagram
 - 解除済みストッパーの再発動
 - ダメージ表示へのクランプ反映
 - 解除時の全回復での蘇生・敵の回復
-
-## テストで保証されている挙動
-`HpStopper` の発動／予約／確定の遷移、`HpStopperManager.CollectActivationMessages`、`CharacterStatus.ApplyDamage` とのHpStopper連携、`BattleLoop` の発動通知（[ticket-177](https://app.notion.com/p/3dd5414bc8b781579518fb17ca5e502c)）。
-解除時の全回復: 要求の中身と再生後のHP（満タン・戦闘不能・敵）、`BattleLoop` で解除時のみ1回だけ再生し通知と両方を待つこと、全 `PlayerDataAsset` のHPが999以下であること（[ticket-400](https://app.notion.com/p/4145414bc8b78154a8cbf15fcb7b5df6)）。
