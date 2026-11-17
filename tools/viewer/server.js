@@ -19,7 +19,7 @@ const DOCS = path.resolve(positional[0] || path.join(__dirname, '..', '..'));
 const VIEWER = path.join(__dirname, 'index.html');
 
 // ディレクトリの表示順。ここに無いものは後ろにアルファベット順で並ぶ。
-const GROUP_ORDER = ['', 'システム', '設計判断', '機能', 'クラス設計'];
+const GROUP_ORDER = ['', 'システム', 'ゲームデータ', '設計判断', '機能', 'クラス設計'];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
