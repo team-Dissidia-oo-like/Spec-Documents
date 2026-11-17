@@ -12,7 +12,6 @@
 シーンをまたいで生き続けるDIコンテナと、シーン間で持ち回るデータの置き場所。
 Unityのシーン遷移では全オブジェクトが破棄されるため、`RootLifeTimeScope` を `DontDestroyOnLoad` で永続化し、
 その子スコープとして各シーンの `LifetimeScope` をぶら下げる形で「シーンを越える1インスタンス」を作っている。
-[ticket-78](https://app.notion.com/p/3bc5414bc8b7803692b0d6b615c7add5)でEdit→Battleの経路を実装し、[ticket-171](https://app.notion.com/p/3d65414bc8b78102beacf783cd0fb059)で往復（Battle→Edit→Battle）に耐えるよう親スコープの解決方法を直した。
 
 **担うのは「越える仕組み」だけ。** 誰がいつ遷移を起こすかは各シーン側のシステムの担当。
 
@@ -21,7 +20,7 @@ Unityのシーン遷移では全オブジェクトが破棄されるため、`Ro
 
 - Edit画面でSubmitを押すと、選んだミッションの戦闘シーンへ移り、編成したパーティがそのまま出てくる。
 - 戦闘が終わる（またはリタイアする）とEdit画面へ戻る。**戻ったとき編成内容は残っていない**（初期状態から選び直す）。
-- **Edit→Battle→Edit→Battle と往復しても壊れない。** 一度壊れていた（Editへ戻ると画面が何も描画されなくなる）のを[ticket-171](https://app.notion.com/p/3d65414bc8b78102beacf783cd0fb059)で直した。
+- **Edit→Battle→Edit→Battle と往復しても壊れない。**
 - 開発者向け: Edit画面を通さず戦闘シーンを直接Playしても、Inspectorに入れた仮の味方・敵で戦闘が始まる。
 
 ## 全体の流れ
